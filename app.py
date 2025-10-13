@@ -1,0 +1,344 @@
+from flask import Flask, request, jsonify, render_template, redirect, url_for, session
+import subprocess
+import sys
+import os
+import tempfile
+import json
+from datetime import datetime
+import logging
+
+# Configure logging
+logging.basicConfig(level=logging.DEBUG)
+logger = logging.getLogger(__name__)
+
+app = Flask(__name__)
+app.secret_key = "your_secret_key"  # Replace with a secure key
+
+# Predefined credentials for demonstration
+CREDENTIALS = {
+    "developer": {"username": "dev", "password": "dev123"},
+    "candidate": {"username": "cand", "password": "cand123"}
+}
+
+# Python problems with test cases
+PROBLEMS = {
+    1: {
+        "title": "Hello World",
+        "description": "Write a function that returns the string 'Hello, World!'",
+        "function_name": "hello_world",
+        "test_cases": [
+            {"input": "()", "expected": "Hello, World!", "description": "Basic hello world test"},
+            {"input": "()", "expected": "Hello, World!", "description": "Function call test"},
+            {"input": "()", "expected": "Hello, World!", "description": "Return value test"}
+        ],
+        "starter_code": "def hello_world():\n    # Write your code here\n    pass"
+    },
+    2: {
+        "title": "Add Two Numbers",
+        "description": "Write a function that takes two numbers as parameters and returns their sum",
+        "function_name": "add_numbers",
+        "test_cases": [
+            {"input": "(5, 3)", "expected": 8, "description": "Positive numbers"},
+            {"input": "(-2, 7)", "expected": 5, "description": "Negative and positive"},
+            {"input": "(0, 0)", "expected": 0, "description": "Zero values"}
+        ],
+        "starter_code": "def add_numbers(a, b):\n    # Write your code here\n    pass"
+    },
+    3: {
+        "title": "Find Maximum",
+        "description": "Write a function that takes a list of numbers and returns the maximum value",
+        "function_name": "find_maximum",
+        "test_cases": [
+            {"input": "([1, 5, 3, 9, 2])", "expected": 9, "description": "List with multiple numbers"},
+            {"input": "([-1, -5, -3])", "expected": -1, "description": "List with negative numbers"},
+            {"input": "([42])", "expected": 42, "description": "Single element list"}
+        ],
+        "starter_code": "def find_maximum(numbers):\n    # Write your code here\n    pass"
+    },
+    4: {
+        "title": "Check Even or Odd",
+        "description": "Write a function that takes a number and returns 'even' if it's even, 'odd' if it's odd",
+        "function_name": "even_or_odd",
+        "test_cases": [
+            {"input": "(4)", "expected": "even", "description": "Even number"},
+            {"input": "(7)", "expected": "odd", "description": "Odd number"},
+            {"input": "(0)", "expected": "even", "description": "Zero is even"}
+        ],
+        "starter_code": "def even_or_odd(number):\n    # Write your code here\n    pass"
+    },
+    5: {
+        "title": "Count Vowels",
+        "description": "Write a function that takes a string and returns the count of vowels (a, e, i, o, u)",
+        "function_name": "count_vowels",
+        "test_cases": [
+            {"input": "('hello')", "expected": 2, "description": "String with vowels"},
+            {"input": "('python')", "expected": 1, "description": "String with one vowel"},
+            {"input": "('xyz')", "expected": 0, "description": "String with no vowels"}
+        ],
+        "starter_code": "def count_vowels(text):\n    # Write your code here\n    pass"
+    },
+    6: {
+        "title": "Reverse String",
+        "description": "Write a function that takes a string and returns the reversed version",
+        "function_name": "reverse_string",
+        "test_cases": [
+            {"input": "('hello')", "expected": "olleh", "description": "Normal string"},
+            {"input": "('python')", "expected": "nohtyp", "description": "Programming language"},
+            {"input": "('a')", "expected": "a", "description": "Single character"}
+        ],
+        "starter_code": "def reverse_string(text):\n    # Write your code here\n    pass"
+    },
+    7: {
+        "title": "Factorial",
+        "description": "Write a function that calculates the factorial of a number (n!)",
+        "function_name": "factorial",
+        "test_cases": [
+            {"input": "(5)", "expected": 120, "description": "Factorial of 5"},
+            {"input": "(3)", "expected": 6, "description": "Factorial of 3"},
+            {"input": "(0)", "expected": 1, "description": "Factorial of 0"}
+        ],
+        "starter_code": "def factorial(n):\n    # Write your code here\n    pass"
+    },
+    8: {
+        "title": "Check Prime",
+        "description": "Write a function that checks if a number is prime and returns True or False",
+        "function_name": "is_prime",
+        "test_cases": [
+            {"input": "(7)", "expected": True, "description": "Prime number"},
+            {"input": "(4)", "expected": False, "description": "Non-prime number"},
+            {"input": "(2)", "expected": True, "description": "Smallest prime"}
+        ],
+        "starter_code": "def is_prime(n):\n    # Write your code here\n    pass"
+    },
+    9: {
+        "title": "Sum of List",
+        "description": "Write a function that takes a list of numbers and returns their sum",
+        "function_name": "sum_list",
+        "test_cases": [
+            {"input": "([1, 2, 3, 4])", "expected": 10, "description": "Positive numbers"},
+            {"input": "([-1, -2, 3])", "expected": 0, "description": "Mixed positive and negative"},
+            {"input": "([])", "expected": 0, "description": "Empty list"}
+        ],
+        "starter_code": "def sum_list(numbers):\n    # Write your code here\n    pass"
+    },
+    10: {
+        "title": "Find Length",
+        "description": "Write a function that takes a string and returns its length (without using len())",
+        "function_name": "find_length",
+        "test_cases": [
+            {"input": "('hello')", "expected": 5, "description": "Normal string"},
+            {"input": "('python programming')", "expected": 18, "description": "Longer string"},
+            {"input": "('')", "expected": 0, "description": "Empty string"}
+        ],
+        "starter_code": "def find_length(text):\n    # Write your code here\n    pass"
+    }
+}
+
+def execute_python_code(code, timeout=5):
+    """Execute Python code safely with timeout"""
+    try:
+        # Create a temporary file
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.py', delete=False) as f:
+            f.write(code)
+            temp_file = f.name
+        
+        # Execute the code
+        result = subprocess.run(
+            [sys.executable, temp_file],
+            capture_output=True,
+            text=True,
+            timeout=timeout
+        )
+        
+        # Clean up
+        os.unlink(temp_file)
+        
+        return {
+            'success': result.returncode == 0,
+            'output': result.stdout,
+            'error': result.stderr
+        }
+    except subprocess.TimeoutExpired:
+        return {
+            'success': False,
+            'output': '',
+            'error': 'Code execution timed out'
+        }
+    except Exception as e:
+        return {
+            'success': False,
+            'output': '',
+            'error': str(e)
+        }
+
+def test_function(code, function_name, test_cases):
+    """Test a function with given test cases"""
+    results = []
+    
+    # Create test code
+    test_code = code + "\n\n"
+    test_code += "# Test cases\n"
+    test_code += "test_results = []\n"
+    
+    for i, test_case in enumerate(test_cases):
+        test_code += f"try:\n"
+        test_code += f"    result = {function_name}{test_case['input']}\n"
+        test_code += f"    test_results.append({{'test': {i}, 'passed': result == {repr(test_case['expected'])}, 'expected': {repr(test_case['expected'])}, 'actual': result, 'error': None}})\n"
+        test_code += f"except Exception as e:\n"
+        test_code += f"    test_results.append({{'test': {i}, 'passed': False, 'expected': {repr(test_case['expected'])}, 'actual': None, 'error': str(e)}})\n"
+    
+    test_code += "for result in test_results:\n"
+    test_code += "    print(f'Test {result[\"test\"]}: {\"PASS\" if result[\"passed\"] else \"FAIL\"} - Expected: {result[\"expected\"]}, Got: {result[\"actual\"]}')\n"
+    
+    # Execute test code
+    execution_result = execute_python_code(test_code)
+    
+    if execution_result['success']:
+        # Parse test results from output
+        lines = execution_result['output'].strip().split('\n')
+        for line in lines:
+            if 'Test' in line and ':' in line:
+                parts = line.split(':')
+                if len(parts) >= 2:
+                    test_num = int(parts[0].split()[1])
+                    status = parts[1].strip().split()[0]
+                    results.append({
+                        'test': test_num,
+                        'passed': status == 'PASS',
+                        'description': test_cases[test_num]['description'],
+                        'expected': test_cases[test_num]['expected'],
+                        'output': line
+                    })
+    else:
+        # If execution failed, create failed results
+        for i, test_case in enumerate(test_cases):
+            results.append({
+                'test': i,
+                'passed': False,
+                'description': test_case['description'],
+                'expected': test_case['expected'],
+                'output': f"Execution error: {execution_result['error']}"
+            })
+    
+    return results
+
+@app.route('/', endpoint='home')
+def index():
+    logger.debug("Accessing the home route.")
+    if "role" not in session:
+        logger.debug("No role found in session. Redirecting to login.")
+        return redirect(url_for("login"))
+    logger.debug(f"User role in session: {session['role']}")
+    return render_template("index.html", role=session["role"])
+
+@app.route('/api/problems')
+def get_problems():
+    """Get all problems"""
+    return jsonify(PROBLEMS)
+
+@app.route('/api/problems/<int:problem_id>')
+def get_problem(problem_id):
+    """Get a specific problem"""
+    if problem_id in PROBLEMS:
+        return jsonify(PROBLEMS[problem_id])
+    return jsonify({'error': 'Problem not found'}), 404
+
+@app.route('/api/execute', methods=['POST'])
+def execute_code():
+    """Execute Python code"""
+    data = request.json
+    code = data.get('code', '')
+    problem_id = data.get('problem_id')
+    
+    if not code:
+        return jsonify({'error': 'No code provided'}), 400
+    
+    if problem_id and problem_id in PROBLEMS:
+        # Test the function
+        problem = PROBLEMS[problem_id]
+        results = test_function(code, problem['function_name'], problem['test_cases'])
+        
+        return jsonify({
+            'success': True,
+            'results': results,
+            'total_tests': len(results),
+            'passed_tests': sum(1 for r in results if r['passed'])
+        })
+    else:
+        # Just execute the code
+        result = execute_python_code(code)
+        return jsonify(result)
+
+@app.route('/api/run', methods=['POST'])
+def run_code():
+    """Run Python code without testing"""
+    data = request.json
+    code = data.get('code', '')
+    
+    if not code:
+        return jsonify({'error': 'No code provided'}), 400
+    
+    result = execute_python_code(code)
+    return jsonify(result)
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        role = request.form.get("role")
+        username = request.form.get("username")
+        password = request.form.get("password")
+
+        logger.debug(f"Login attempt with role: {role}, username: {username}")
+
+        if role in CREDENTIALS and \
+           username == CREDENTIALS[role]["username"] and \
+           password == CREDENTIALS[role]["password"]:
+            session["role"] = role
+            logger.debug("Login successful. Redirecting to home.")
+            return redirect(url_for("home"))
+        else:
+            logger.debug("Invalid credentials provided.")
+            return "Invalid credentials. Please try again.", 401
+
+    logger.debug("Rendering login page.")
+    return render_template("login.html")
+
+@app.route("/logout", methods=["GET"])
+def logout():
+    session.clear()
+    return redirect(url_for("login"))
+
+
+@app.route('/api/snapshot', methods=['POST'])
+def snapshot():
+    if 'role' not in session or session['role'] != 'candidate':
+        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+    
+    data = request.json
+    logger.info(f"Snapshot: {data}")
+    try:
+        with open('snapshots.log', 'a') as f:
+            f.write(f"{datetime.now()}: {json.dumps(data)}\n")
+        return jsonify({'success': True})
+    except Exception as e:
+        logger.error(f"Error saving snapshot: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@app.route('/api/user_role')
+def get_user_role():
+    return jsonify({'role': session.get('role', 'candidate')})
+
+@app.route('/admin/snapshots')
+def view_snapshots():
+    if session.get('role') != 'developer':
+        return jsonify({'error': 'Unauthorized'}), 403
+    try:
+        with open('snapshots.log', 'r') as f:
+            snapshots = [line.strip() for line in f]
+        return jsonify({'snapshots': snapshots})
+    except Exception as e:
+        logger.error(f"Error reading snapshots: {e}")
+        return jsonify({'error': str(e)}), 500
+
+if __name__ == '__main__':
+    app.run(debug=True, host='0.0.0.0', port=5000)

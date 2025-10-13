@@ -1,0 +1,2 @@
+2025-10-13 16:25:21.736886: {"folder": "copy_paste", "reason": "Paste external content detected", "clipboardContent": "start_app.py", "timestamp": "2025-10-13T10:55:21.731Z"}
+2025-10-13 16:25:32.690717: {"folder": "tab_switch", "reason": "Tab switch detected after grace period", "clipboardContent": null, "timestamp": "2025-10-13T10:55:32.372Z"}
