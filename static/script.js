@@ -97,6 +97,7 @@ function startOverallTestTimer() {
 
         if (remainingTime <= 0) {
             clearInterval(overallTestTimer);
+            try { autoSubmitOnExpiry(); } catch (e) { console.error('Auto-submit error:', e); }
             blockAllTests();
         }
     }, 1000);
@@ -111,6 +112,18 @@ function blockAllTests() {
     const timerElement = document.getElementById('testTimer');
     if (timerElement) {
         timerElement.remove();
+    }
+    // Lock editor and controls after expiry
+    try {
+        if (codeMirrorInstance) {
+            codeMirrorInstance.setOption('readOnly', true);
+        }
+        ['runCode','testCode','resetCode'].forEach(id => {
+            const btn = document.getElementById(id);
+            if (btn) btn.disabled = true;
+        });
+    } catch (e) {
+        console.warn('Failed to lock editor after expiry', e);
     }
 }
 
@@ -617,6 +630,7 @@ function displayTestResults(result) {
     const testResults = document.getElementById('testResults');
     const testSummary = document.getElementById('testSummary');
     const testCases = document.getElementById('testCases');
+    const analysis = result.analysis;
     
     testResults.style.display = 'block';
     
@@ -627,6 +641,23 @@ function displayTestResults(result) {
     `;
     
     testCases.innerHTML = '';
+    if (analysis) {
+        const analysisBlock = document.createElement('div');
+        analysisBlock.className = 'test-case analysis';
+        analysisBlock.innerHTML = `
+            <div class="test-case-header">
+                <span class="test-case-title">Complexity Analysis</span>
+                <span class="test-case-status">
+                    Time: ${analysis.estimated_time_complexity} | Space: ${analysis.estimated_space_complexity}
+                </span>
+            </div>
+            <div class="test-case-details">
+                Lines: ${analysis.lines_of_code}; Functions: ${analysis.num_functions}; Max loop depth: ${analysis.max_loop_nesting}; Recursion: ${analysis.recursion_detected ? 'Yes' : 'No'}
+                ${analysis.notes && analysis.notes.length ? `<div class="analysis-notes">Notes: ${analysis.notes.join('; ')}</div>` : ''}
+            </div>
+        `;
+        testCases.appendChild(analysisBlock);
+    }
     result.results.forEach(testResult => {
         const testCase = document.createElement('div');
         testCase.className = `test-case ${testResult.passed ? 'passed' : 'failed'}`;

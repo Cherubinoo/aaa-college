@@ -6,6 +6,7 @@ import tempfile
 import json
 from datetime import datetime
 import logging
+import ast
 
 # Configure logging
 logging.basicConfig(level=logging.DEBUG)
@@ -134,6 +135,135 @@ PROBLEMS = {
     }
 }
 
+def analyze_code(code: str) -> dict:
+    """Lightweight static analysis to estimate time/space complexity and basic metrics.
+    Heuristic-based: counts loop nesting, recursion, and comprehension usage.
+    """
+    analysis = {
+        'estimated_time_complexity': 'O(1)',
+        'estimated_space_complexity': 'O(1)',
+        'lines_of_code': 0,
+        'max_loop_nesting': 0,
+        'recursion_detected': False,
+        'num_functions': 0,
+        'num_comprehensions': 0,
+        'num_list_dict_set_creations': 0,
+        'imports': 0,
+        'notes': []
+    }
+    try:
+        analysis['lines_of_code'] = len([ln for ln in code.split('\n') if ln.strip() and not ln.strip().startswith('#')])
+        tree = ast.parse(code)
+
+        function_names = set()
+
+        class LoopDepthVisitor(ast.NodeVisitor):
+            def __init__(self):
+                self.current = 0
+                self.max_depth = 0
+            def generic_visit(self, node):
+                super().generic_visit(node)
+            def visit_For(self, node):
+                self.current += 1
+                self.max_depth = max(self.max_depth, self.current)
+                self.generic_visit(node)
+                self.current -= 1
+            def visit_While(self, node):
+                self.current += 1
+                self.max_depth = max(self.max_depth, self.current)
+                self.generic_visit(node)
+                self.current -= 1
+
+        class MetricsVisitor(ast.NodeVisitor):
+            def __init__(self):
+                self.num_functions = 0
+                self.num_comprehensions = 0
+                self.num_creations = 0
+                self.imports = 0
+                self.calls = []
+            def visit_FunctionDef(self, node):
+                self.num_functions += 1
+                function_names.add(node.name)
+                self.generic_visit(node)
+            def visit_AsyncFunctionDef(self, node):
+                self.num_functions += 1
+                function_names.add(node.name)
+                self.generic_visit(node)
+            def visit_ListComp(self, node):
+                self.num_comprehensions += 1
+                self.generic_visit(node)
+            def visit_SetComp(self, node):
+                self.num_comprehensions += 1
+                self.generic_visit(node)
+            def visit_DictComp(self, node):
+                self.num_comprehensions += 1
+                self.generic_visit(node)
+            def visit_GeneratorExp(self, node):
+                self.num_comprehensions += 1
+                self.generic_visit(node)
+            def visit_List(self, node):
+                self.num_creations += 1
+                self.generic_visit(node)
+            def visit_Dict(self, node):
+                self.num_creations += 1
+                self.generic_visit(node)
+            def visit_Set(self, node):
+                self.num_creations += 1
+                self.generic_visit(node)
+            def visit_Call(self, node):
+                # Track function/method names to detect recursion
+                try:
+                    if isinstance(node.func, ast.Name):
+                        self.calls.append(node.func.id)
+                    elif isinstance(node.func, ast.Attribute):
+                        self.calls.append(node.func.attr)
+                except Exception:
+                    pass
+                self.generic_visit(node)
+            def visit_Import(self, node):
+                self.imports += 1
+            def visit_ImportFrom(self, node):
+                self.imports += 1
+
+        loop_visitor = LoopDepthVisitor()
+        loop_visitor.visit(tree)
+
+        metrics_visitor = MetricsVisitor()
+        metrics_visitor.visit(tree)
+
+        recursion = any(fname in metrics_visitor.calls for fname in function_names)
+
+        analysis['max_loop_nesting'] = loop_visitor.max_depth
+        analysis['num_functions'] = metrics_visitor.num_functions
+        analysis['num_comprehensions'] = metrics_visitor.num_comprehensions
+        analysis['num_list_dict_set_creations'] = metrics_visitor.num_creations
+        analysis['imports'] = metrics_visitor.imports
+        analysis['recursion_detected'] = recursion
+
+        # Heuristic Big-O estimation
+        depth = loop_visitor.max_depth
+        if recursion:
+            analysis['estimated_time_complexity'] = 'O(n)' if depth == 0 else f"O(n * n^{depth})"
+            analysis['notes'].append('Recursion detected; assuming linear recursion.')
+        else:
+            if depth <= 0:
+                # If comprehensions present, assume O(n)
+                analysis['estimated_time_complexity'] = 'O(n)' if analysis['num_comprehensions'] > 0 else 'O(1)'
+            elif depth == 1:
+                analysis['estimated_time_complexity'] = 'O(n)'
+            elif depth == 2:
+                analysis['estimated_time_complexity'] = 'O(n^2)'
+            else:
+                analysis['estimated_time_complexity'] = f"O(n^{depth})"
+
+        # Space complexity heuristic
+        creations = analysis['num_list_dict_set_creations'] + analysis['num_comprehensions']
+        analysis['estimated_space_complexity'] = 'O(1)' if creations == 0 else 'O(n)'
+
+    except Exception as e:
+        analysis['notes'].append(f'Analysis error: {e}')
+    return analysis
+
 def execute_python_code(code, timeout=5):
     """Execute Python code safely with timeout"""
     try:
@@ -253,6 +383,7 @@ def execute_code():
     if not code:
         return jsonify({'error': 'No code provided'}), 400
     
+    analysis = analyze_code(code)
     if problem_id and problem_id in PROBLEMS:
         # Test the function
         problem = PROBLEMS[problem_id]
@@ -262,11 +393,13 @@ def execute_code():
             'success': True,
             'results': results,
             'total_tests': len(results),
-            'passed_tests': sum(1 for r in results if r['passed'])
+            'passed_tests': sum(1 for r in results if r['passed']),
+            'analysis': analysis
         })
     else:
         # Just execute the code
         result = execute_python_code(code)
+        result['analysis'] = analysis
         return jsonify(result)
 
 @app.route('/api/run', methods=['POST'])
