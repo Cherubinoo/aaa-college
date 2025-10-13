@@ -403,6 +403,59 @@ header p {
     background-color: rgba(0,0,0,0.5);
 }
 
+/* Full-screen Block Overlay */
+.block-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.75);
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(2px);
+}
+
+.block-overlay .overlay-content {
+    background: #111;
+    color: #fff;
+    border-radius: 16px;
+    padding: 24px;
+    width: 360px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+}
+
+.overlay-message {
+    text-align: center;
+    font-weight: 600;
+}
+
+/* Circular countdown pie */
+.countdown-pie {
+    width: 140px;
+    height: 140px;
+    border-radius: 50%;
+    background: conic-gradient(#dc3545 0deg, #444 0deg);
+    display: grid;
+    place-items: center;
+}
+
+.countdown-pie::after {
+    content: attr(data-remaining) "s";
+    width: 108px;
+    height: 108px;
+    border-radius: 50%;
+    background: #111;
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-weight: 700;
+    font-size: 24px;
+}
+
 .modal-content {
     background-color: white;
     margin: 15% auto;

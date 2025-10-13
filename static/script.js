@@ -198,7 +198,7 @@ function blockCopyPaste() {
         console.log('Cut action detected');
         e.preventDefault();
         showMessage('Cutting is not allowed!', 'error');
-        takeSnapshot('copy_paste', 'Cut action detected');
+        captureAndSendSnapshot('copy_paste', 'Cut action detected');
     }, { capture: true });
 
     // Paste: Block external content, allow internal
@@ -214,7 +214,7 @@ function blockCopyPaste() {
         if (!editorContent.includes(pastedContent)) {
             e.preventDefault();
             showMessage('Pasting external content is not allowed!', 'error');
-            takeSnapshot('copy_paste', 'Paste external content detected', pastedContent);
+            captureAndSendSnapshot('copy_paste', 'Paste external content detected', pastedContent);
         } else {
             showMessage('Pasting within editor allowed.', 'info');
         }
@@ -243,13 +243,25 @@ function detectTabSwitch() {
             tabSwitchTimeout = setTimeout(() => {
                 warnings++;
                 showMessage(`Warning ${warnings}/${maxWarnings}: Do not switch tabs!`, 'error');
-                takeSnapshot('tab_switch', 'Tab switch detected after grace period');
+                captureAndSendSnapshot('tab', 'Tab switch detected after grace period');
                 if (warnings >= maxWarnings) {
                     blockUserTemporarily();
                 }
             }, 2000);
         } else {
             clearTimeout(tabSwitchTimeout);
+        }
+    });
+
+    // Immediate fallback using window blur (fires as soon as tab loses focus)
+    window.addEventListener('blur', () => {
+        if (userRole !== 'candidate') return;
+        console.log('Window blur detected - issuing immediate warning');
+        warnings++;
+        showMessage(`Warning ${warnings}/${maxWarnings}: Do not switch tabs!`, 'error');
+        captureAndSendSnapshot('tab', 'Window blur detected');
+        if (warnings >= maxWarnings) {
+            blockUserTemporarily();
         }
     });
 }
@@ -267,10 +279,28 @@ function blockRefresh() {
     });
 }
 
-function takeSnapshot(folder, reason, clipboardContent = null) {
+async function captureAndSendSnapshot(folder, reason, clipboardContent = null) {
+    if (userRole !== 'candidate') return;
+    try {
+        // Ensure snapshot is taken 2 seconds after the trigger
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        if (typeof html2canvas !== 'function') {
+            console.warn('html2canvas not loaded; sending snapshot without screenshot');
+            return takeSnapshot(folder, reason, clipboardContent, null);
+        }
+        const canvas = await html2canvas(document.body, { useCORS: true, logging: false, windowWidth: document.documentElement.scrollWidth, windowHeight: document.documentElement.scrollHeight });
+        const dataUrl = canvas.toDataURL('image/png');
+        return takeSnapshot(folder, reason, clipboardContent, dataUrl);
+    } catch (err) {
+        console.error('Error capturing screenshot:', err);
+        return takeSnapshot(folder, reason, clipboardContent, null);
+    }
+}
+
+function takeSnapshot(folder, reason, clipboardContent = null, screenshot = null) {
     if (userRole !== 'candidate') return;
 
-    console.log('Taking snapshot:', { folder, reason, clipboardContent });
+    console.log('Taking snapshot:', { folder, reason, clipboardContent, hasScreenshot: !!screenshot });
     fetch('/api/snapshot', {
         method: 'POST',
         headers: {
@@ -281,12 +311,15 @@ function takeSnapshot(folder, reason, clipboardContent = null) {
             reason: reason,
             clipboardContent: clipboardContent,
             timestamp: new Date().toISOString(),
+            screenshot: screenshot
         }),
     }).then(response => {
         if (!response.ok) {
             console.error('Snapshot request failed:', response.status);
         } else {
-            console.log('Snapshot logged successfully');
+            response.json().then((data) => {
+                console.log('Snapshot logged successfully', data && data.image_url ? `Saved: ${data.image_url}` : '');
+            }).catch(() => console.log('Snapshot logged successfully'));
         }
     }).catch(error => {
         console.error('Error taking snapshot:', error);
@@ -295,12 +328,45 @@ function takeSnapshot(folder, reason, clipboardContent = null) {
 
 function blockUserTemporarily() {
     isBlocked = true;
-    showMessage('You are temporarily blocked for 30 seconds due to multiple warnings.', 'error');
-    setTimeout(() => {
-        isBlocked = false;
-        warnings = 0;
-        showMessage('You can continue now.', 'success');
-    }, 30000);
+    const blockSeconds = 30;
+    let remaining = blockSeconds;
+
+    // Create overlay
+    let overlay = document.getElementById('blockOverlay');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'blockOverlay';
+        overlay.className = 'block-overlay';
+        overlay.innerHTML = `
+            <div class="overlay-content">
+                <div class="countdown-pie" id="countdownPie" data-remaining="${remaining}"></div>
+                <div class="overlay-message">You are temporarily blocked due to multiple warnings.</div>
+                <div class="overlay-message">Please wait until the timer finishes.</div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+    }
+
+    const pie = overlay.querySelector('#countdownPie');
+    function renderPie(sec) {
+        const fraction = sec / blockSeconds;
+        const deg = Math.max(0, Math.min(360, Math.round(360 * fraction)));
+        pie.style.background = `conic-gradient(#dc3545 ${deg}deg, #444 ${deg}deg)`;
+        pie.setAttribute('data-remaining', `${sec}`);
+    }
+    renderPie(remaining);
+
+    const interval = setInterval(() => {
+        remaining -= 1;
+        renderPie(remaining);
+        if (remaining <= 0) {
+            clearInterval(interval);
+            isBlocked = false;
+            warnings = 0;
+            if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
+            showMessage('You can continue now.', 'success');
+        }
+    }, 1000);
 }
 
 function initializeAntiCheating() {
