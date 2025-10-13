@@ -319,7 +319,32 @@ def snapshot():
     try:
         with open('snapshots.log', 'a') as f:
             f.write(f"{datetime.now()}: {json.dumps(data)}\n")
-        return jsonify({'success': True})
+
+        # Optional: save base64 screenshot under static/snapshots/<folder>/<timestamp>.png
+        saved_image_url = None
+        image_data_b64 = data.get('screenshot') or data.get('image')
+        if image_data_b64:
+            # Normalize data URL (if provided as data:image/png;base64,XXX)
+            if isinstance(image_data_b64, str) and image_data_b64.startswith('data:'):
+                if ',base64,' in image_data_b64:
+                    image_data_b64 = image_data_b64.split(',base64,', 1)[-1]
+                elif ';base64,' in image_data_b64:
+                    image_data_b64 = image_data_b64.split(';base64,', 1)[-1]
+            try:
+                import base64
+                folder_name = data.get('folder') or 'general'
+                target_dir = os.path.join('static', 'snapshots', folder_name)
+                os.makedirs(target_dir, exist_ok=True)
+                ts = datetime.now().strftime('%Y%m%d_%H%M%S_%f')
+                rel_path = os.path.join('snapshots', folder_name, f'{ts}.png')
+                abs_path = os.path.join('static', rel_path)
+                with open(abs_path, 'wb') as imgf:
+                    imgf.write(base64.b64decode(image_data_b64))
+                saved_image_url = url_for('static', filename=rel_path).replace('\\', '/')
+            except Exception as ie:
+                logger.error(f"Error saving screenshot: {ie}")
+
+        return jsonify({'success': True, 'image_url': saved_image_url})
     except Exception as e:
         logger.error(f"Error saving snapshot: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
