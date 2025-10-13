@@ -7,6 +7,7 @@ import json
 from datetime import datetime
 import logging
 import ast
+from exam_analysis import ExamAnalyzer, EmailReporter, ExamDataCollector, collect_and_analyze_exam
 
 # Configure logging
 logging.basicConfig(level=logging.DEBUG)
@@ -20,6 +21,10 @@ CREDENTIALS = {
     "developer": {"username": "dev", "password": "dev123"},
     "candidate": {"username": "cand", "password": "cand123"}
 }
+
+# Initialize exam analysis components
+exam_analyzer = ExamAnalyzer()
+email_reporter = EmailReporter()
 
 # Python problems with test cases
 PROBLEMS = {
@@ -264,6 +269,7 @@ def analyze_code(code: str) -> dict:
         analysis['notes'].append(f'Analysis error: {e}')
     return analysis
 
+
 def execute_python_code(code, timeout=5):
     """Execute Python code safely with timeout"""
     try:
@@ -496,6 +502,53 @@ def view_snapshots():
         return jsonify({'snapshots': snapshots})
     except Exception as e:
         logger.error(f"Error reading snapshots: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/exam_complete', methods=['POST'])
+def exam_complete():
+    """Handle exam completion and generate performance report"""
+    try:
+        data = request.json
+        
+        # Use the new module for complete analysis
+        result = collect_and_analyze_exam(session_data=session, frontend_data=data)
+        
+        return jsonify({
+            'success': True,
+            'analysis': result['analysis'],
+            'email_sent': result['email_sent'],
+            'message': 'Exam completed and report generated'
+        })
+        
+    except Exception as e:
+        logger.error(f"Error completing exam: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/test_ollama', methods=['GET'])
+def test_ollama():
+    """Test Ollama connection"""
+    try:
+        result = exam_analyzer.test_connection()
+        if result['success']:
+            return jsonify(result)
+        else:
+            return jsonify(result), 500
+    except Exception as e:
+        return jsonify({'success': False, 'message': f'Ollama connection error: {str(e)}'}), 500
+
+@app.route('/api/test_email', methods=['POST'])
+def test_email():
+    """Test email configuration"""
+    if session.get('role') != 'developer':
+        return jsonify({'error': 'Unauthorized'}), 403
+    
+    try:
+        result = email_reporter.test_email_config()
+        if result['success']:
+            return jsonify(result)
+        else:
+            return jsonify(result), 500
+    except Exception as e:
         return jsonify({'error': str(e)}), 500
 
 if __name__ == '__main__':

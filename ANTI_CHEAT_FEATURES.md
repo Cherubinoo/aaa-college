@@ -21,7 +21,7 @@ The Python Compiler now includes a comprehensive anti-cheat system to prevent co
 ### 2. **Typing Pattern Analysis**
 - **Keystroke Timing:** Monitors time between keystrokes
 - **Typing Speed:** Detects unnaturally fast typing (>20 keystrokes/second)
-- **Code Length vs Time:** Ensures reasonable time spent writing code
+- **Code Length vs Time:** Ensures reasonable time spent writing code (15-minute per-question limit)
 - **Keystroke Count:** Tracks actual typing effort vs code length
 
 ### 3. **Behavioral Monitoring**

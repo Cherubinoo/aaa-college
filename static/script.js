@@ -7,7 +7,7 @@ let problems = {};
 let completedProblems = new Set();
 let questionTimer;
 let overallTestTimer;
-let remainingTime = 30 * 60; // 30 minutes in seconds
+let remainingTime = 15 * 60; // 15 minutes in seconds
 let isBlocked = false;
 let warnings = 0;
 const maxWarnings = 3;
@@ -43,17 +43,17 @@ function updateSecurityIndicator() {
     }
 }
 
-// Start 5-minute question timer
+// Start 15-minute question timer
 function startQuestionTimer() {
     if (userRole !== 'candidate') {
         console.log('Question timer disabled for non-candidate role');
         return;
     }
     clearTimeout(questionTimer);
-    const fiveMinutes = 5 * 60 * 1000;
+    const fifteenMinutes = 15 * 60 * 1000;
     questionTimer = setTimeout(() => {
         blockQuestions();
-    }, fiveMinutes);
+    }, fifteenMinutes);
 }
 
 function blockQuestions() {
@@ -64,7 +64,7 @@ function blockQuestions() {
     showMessage('Time is up! Questions are now blocked.', 'error');
 }
 
-// Start 30-minute overall test timer
+// Start 15-minute overall test timer
 function startOverallTestTimer() {
     if (userRole !== 'candidate') {
         console.log('Overall test timer disabled for non-candidate role');
@@ -160,11 +160,24 @@ function setupAdminTimerControls() {
     });
 
     document.getElementById('resetTimer').addEventListener('click', () => {
-        remainingTime = 30 * 60;
+        remainingTime = 15 * 60;
         startOverallTestTimer();
         startQuestionTimer();
         showMessage('Timers reset.', 'info');
     });
+
+    // Add Complete Exam button for testing
+    const completeExamBtn = document.createElement('button');
+    completeExamBtn.id = 'completeExam';
+    completeExamBtn.className = 'btn btn-small';
+    completeExamBtn.textContent = 'Complete Exam & Generate Report';
+    completeExamBtn.style.backgroundColor = '#dc3545';
+    completeExamBtn.addEventListener('click', async () => {
+        if (confirm('Are you sure you want to complete the exam and generate a performance report?')) {
+            await generatePerformanceReport();
+        }
+    });
+    controlsDiv.appendChild(completeExamBtn);
 }
 
 function blockCopyPaste() {
@@ -749,4 +762,68 @@ function updateProgress() {
 
 function closeModal() {
     document.getElementById('progressModal').style.display = 'none';
+}
+
+async function autoSubmitOnExpiry() {
+    // Submit current code once when timer hits zero
+    try {
+        if (!codeMirrorInstance) return;
+        const code = codeMirrorInstance.getValue();
+        if (!code || !code.trim()) return;
+        const hasProblem = !!currentProblem;
+        const endpoint = hasProblem ? '/api/execute' : '/api/run';
+        const payload = hasProblem ? { code, problem_id: currentProblem } : { code };
+        const resp = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const result = await resp.json();
+        if (hasProblem) {
+            displayTestResults(result);
+        } else {
+            displayOutput(result);
+        }
+        showMessage('Time expired. Code auto-submitted.', 'info');
+        
+        // Generate performance report after auto-submit
+        await generatePerformanceReport();
+        
+    } catch (err) {
+        console.error('Auto-submit failed:', err);
+        showMessage('Auto-submit failed.', 'error');
+    }
+}
+
+async function generatePerformanceReport() {
+    try {
+        // Collect exam data
+        const examData = {
+            completed_problems: completedProblems.size,
+            warnings: warnings,
+            test_results: {}, // Could be enhanced to collect actual test results
+            avg_complexity: 'O(1)' // Could be enhanced to calculate from actual submissions
+        };
+        
+        showMessage('Generating performance report...', 'info');
+        
+        const response = await fetch('/api/exam_complete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(examData)
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            showMessage('Performance report generated and sent!', 'success');
+            console.log('Performance Analysis:', result.analysis);
+        } else {
+            showMessage('Failed to generate performance report.', 'error');
+        }
+        
+    } catch (error) {
+        console.error('Error generating performance report:', error);
+        showMessage('Error generating performance report.', 'error');
+    }
 }
