@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container" style="max-width: 420px; margin-top: 60px;">
+        <header>
+            <h1>Login</h1>
+            <p>Select role and enter credentials</p>
+        </header>
+        <div class="editor-area" style="background: white; padding: 20px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.1);">
+            <form method="POST" action="{{ url_for('login') }}">
+                <div class="admin-form">
+                    <div class="form-group">
+                        <label for="role">Role</label>
+                        <select id="role" name="role" required style="width: 100%; padding: 12px; border: 2px solid #ddd; border-radius: 8px;">
+                            <option value="candidate">Candidate</option>
+                            <option value="developer">Developer</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="username">Username</label>
+                        <input id="username" name="username" type="text" placeholder="Username" required />
+                    </div>
+                    <div class="form-group">
+                        <label for="password">Password</label>
+                        <input id="password" name="password" type="password" placeholder="Password" required />
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Login</button>
+                        <a href="{{ url_for('home') }}" class="btn btn-secondary">Back</a>
+                    </div>
+                    <div class="admin-info" style="margin-top: 16px;">
+                        <p><strong>Demo credentials</strong></p>
+                        <p>Developer: <code>dev / dev123</code></p>
+                        <p>Candidate: <code>cand / cand123</code></p>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</body>
+</html>

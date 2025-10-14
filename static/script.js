@@ -7,7 +7,7 @@ let problems = {};
 let completedProblems = new Set();
 let questionTimer;
 let overallTestTimer;
-let remainingTime = 15 * 60; // 15 minutes in seconds
+let remainingTime = 5 * 60; // 5 minutes in seconds
 let isBlocked = false;
 let warnings = 0;
 const maxWarnings = 3;
@@ -43,17 +43,17 @@ function updateSecurityIndicator() {
     }
 }
 
-// Start 15-minute question timer
+// Start 5-minute question timer
 function startQuestionTimer() {
     if (userRole !== 'candidate') {
         console.log('Question timer disabled for non-candidate role');
         return;
     }
     clearTimeout(questionTimer);
-    const fifteenMinutes = 15 * 60 * 1000;
+    const fiveMinutes = 5 * 60 * 1000;
     questionTimer = setTimeout(() => {
         blockQuestions();
-    }, fifteenMinutes);
+    }, fiveMinutes);
 }
 
 function blockQuestions() {
@@ -97,10 +97,44 @@ function startOverallTestTimer() {
 
         if (remainingTime <= 0) {
             clearInterval(overallTestTimer);
-            try { autoSubmitOnExpiry(); } catch (e) { console.error('Auto-submit error:', e); }
+            try { 
+                autoSubmitOnExpiry(); 
+                stopRecordingsOnExamEnd(); // Stop audio and video recordings
+            } catch (e) { 
+                console.error('Auto-submit error:', e); 
+            }
             blockAllTests();
         }
     }, 1000);
+}
+
+// Function to stop recordings when exam ends
+async function stopRecordingsOnExamEnd() {
+    console.log('Exam ended - stopping all recordings...');
+    
+    try {
+        const response = await fetch('/api/stop_monitoring', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                reason: 'exam_completed'
+            })
+        });
+        
+        if (response.ok) {
+            const result = await response.json();
+            console.log('Recordings stopped successfully:', result);
+            
+            // Show completion message
+            showMessage('Exam completed! Recordings have been saved.', 'success');
+        } else {
+            console.error('Failed to stop recordings:', response.statusText);
+        }
+    } catch (error) {
+        console.error('Error stopping recordings:', error);
+    }
 }
 
 function blockAllTests() {
@@ -160,10 +194,10 @@ function setupAdminTimerControls() {
     });
 
     document.getElementById('resetTimer').addEventListener('click', () => {
-        remainingTime = 15 * 60;
+        remainingTime = 5 * 60;  // Reset to 5 minutes
         startOverallTestTimer();
         startQuestionTimer();
-        showMessage('Timers reset.', 'info');
+        showMessage('Timers reset to 5 minutes.', 'info');
     });
 
     // Add Complete Exam button for testing

@@ -1,2 +1,31 @@
 1.mp4
 2.mp4
+
+# Environment variables (contains sensitive credentials)
+.env
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# Virtual environments
+aaa1/
+venv/
+env/
+
+# Recordings and logs
+compiler/recordings/
+compiler/audio_recordings/
+compiler/suspicious_audio/
+compiler/suspicious_video/
+compiler/snapshots.log
+exam_reports.log
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo

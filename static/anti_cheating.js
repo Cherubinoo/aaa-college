@@ -8,7 +8,7 @@ let problems = {};
 let completedProblems = new Set();
 let questionTimer;
 let overallTestTimer;
-let remainingTime = 30 * 60; // 30 minutes in seconds
+let remainingTime = 5 * 60; // 5 minutes in seconds
 let isBlocked = false;
 let warnings = 0;
 const maxWarnings = 3;
@@ -48,7 +48,7 @@ function blockQuestions() {
     showMessage('Time is up! Questions are now blocked.', 'error');
 }
 
-// Start 30-minute overall test timer
+// Start 5-minute overall test timer
 function startOverallTestTimer() {
     if (userRole !== 'candidate') {
         console.log('Overall test timer disabled for non-candidate role');
