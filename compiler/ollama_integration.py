@@ -38,7 +38,7 @@ class OllamaReportGenerator:
             logger.error(f"Failed to connect to Ollama: {e}")
             return False
     
-    def generate_completion(self, prompt: str, max_tokens: int = 2000) -> str:
+    def generate_completion(self, prompt: str, max_tokens: int = 2000, timeout: int = 120) -> str:
         """Generate completion using Ollama"""
         try:
             payload = {
@@ -52,22 +52,31 @@ class OllamaReportGenerator:
                 }
             }
             
+            logger.info(f"Sending request to Ollama (timeout: {timeout}s)...")
             response = requests.post(
                 f"{self.ollama_url}/api/generate",
                 json=payload,
-                timeout=60
+                timeout=timeout
             )
             
             if response.status_code == 200:
                 result = response.json()
-                return result.get('response', '').strip()
+                generated_text = result.get('response', '').strip()
+                logger.info(f"Ollama generation completed successfully ({len(generated_text)} chars)")
+                return generated_text
             else:
                 logger.error(f"Ollama API error: {response.status_code}")
                 return "Error generating report with AI"
                 
+        except requests.exceptions.Timeout:
+            logger.error(f"Ollama request timed out after {timeout} seconds")
+            return "TIMEOUT: AI service took too long to respond. Try a simpler request or check if Ollama is running properly."
+        except requests.exceptions.ConnectionError:
+            logger.error("Cannot connect to Ollama service")
+            return "CONNECTION_ERROR: Cannot connect to Ollama. Please ensure Ollama is running (ollama serve)."
         except requests.exceptions.RequestException as e:
             logger.error(f"Error calling Ollama API: {e}")
-            return "Error connecting to AI service"
+            return f"REQUEST_ERROR: {str(e)}"
     
     def generate_exam_analysis_report(self, exam_data: Dict[str, Any], 
                                     analytics_data: Dict[str, Any]) -> str:
@@ -85,10 +94,10 @@ EXAM DETAILS:
 
 PERFORMANCE STATISTICS:
 - Total Attempts: {analytics_data['stats'].get('total_attempts', 0)}
-- Average Score: {analytics_data['stats'].get('avg_score', 0):.2f}
-- Average Percentage: {analytics_data['stats'].get('avg_percentage', 0):.2f}%
-- Highest Score: {analytics_data['stats'].get('max_percentage', 0):.2f}%
-- Lowest Score: {analytics_data['stats'].get('min_percentage', 0):.2f}%
+- Average Score: {analytics_data['stats'].get('avg_score', 0) or 0:.2f}
+- Average Percentage: {analytics_data['stats'].get('avg_percentage', 0) or 0:.2f}%
+- Highest Score: {analytics_data['stats'].get('max_percentage', 0) or 0:.2f}%
+- Lowest Score: {analytics_data['stats'].get('min_percentage', 0) or 0:.2f}%
 
 QUESTION-WISE ANALYSIS:
 """
@@ -99,8 +108,8 @@ Question {i}: {q.get('question_text', 'N/A')[:100]}...
 - Difficulty: {q.get('difficulty', 'N/A')}
 - Total Answers: {q.get('total_answers', 0)}
 - Correct Answers: {q.get('correct_answers', 0)}
-- Accuracy Rate: {q.get('accuracy', 0):.1f}%
-- Average Time Taken: {q.get('avg_time_taken', 0):.1f} seconds
+- Accuracy Rate: {q.get('accuracy', 0) or 0:.1f}%
+- Average Time Taken: {q.get('avg_time_taken', 0) or 0:.1f} seconds
 """
         
         prompt += """
@@ -140,7 +149,7 @@ Please provide a detailed analysis report including:
 Format the report professionally with clear headings and bullet points. Make it actionable and insightful.
 """
         
-        return self.generate_completion(prompt, max_tokens=3000)
+        return self.generate_completion(prompt, max_tokens=3000, timeout=300)
     
     def generate_candidate_feedback(self, candidate_data: Dict[str, Any], 
                                   exam_data: Dict[str, Any]) -> str:
@@ -152,7 +161,7 @@ Generate personalized feedback for an exam candidate based on their performance:
 CANDIDATE INFORMATION:
 - Name: {candidate_data.get('candidate_name', 'N/A')}
 - Score: {candidate_data.get('score', 0)}/{candidate_data.get('total_marks', 0)}
-- Percentage: {candidate_data.get('percentage', 0):.2f}%
+- Percentage: {candidate_data.get('percentage', 0) or 0:.2f}%
 
 EXAM DETAILS:
 - Title: {exam_data.get('title', 'N/A')}
@@ -277,6 +286,259 @@ Be specific and actionable in your suggestions.
 """
         
         return self.generate_completion(prompt, max_tokens=1500)
+    
+    def generate_programming_exam_questions(self, topic: str, difficulty: str, num_questions: int = 5) -> List[Dict[str, Any]]:
+        """Generate programming exam questions with test cases based on user input"""
+        
+        prompt = f"""
+You are an expert programming instructor. Generate {num_questions} programming questions for an exam.
+
+REQUIREMENTS:
+- Topic: {topic}
+- Difficulty: {difficulty}
+- Include complete problem statement
+- Provide input/output examples
+- Include test cases with expected outputs
+- Make questions progressively challenging
+
+For each question, provide in this EXACT JSON format:
+{
+    "question_text": "problem description here",
+    "difficulty": "{difficulty}",
+    "marks": <number between 5-20>,
+    "function_signature": "def function_name(parameters):",
+    "test_cases": [
+        {"input": "value", "expected_output": "result", "explanation": "why"},
+        {"input": "value", "expected_output": "result", "explanation": "why"},
+        {"input": "value", "expected_output": "result", "explanation": "why"}
+    ],
+    "hints": ["hint1", "hint2"],
+    "time_complexity": "expected complexity"
+}
+
+Generate {num_questions} complete programming questions as a JSON array. Respond ONLY with valid JSON, no other text.
+"""
+        
+        try:
+            response = self.generate_completion(prompt, max_tokens=4000, timeout=180)
+            
+            # Try to parse JSON from response
+            # Sometimes Ollama adds extra text, so we need to extract JSON
+            start_idx = response.find('[')
+            end_idx = response.rfind(']') + 1
+            
+            if start_idx != -1 and end_idx > start_idx:
+                json_str = response[start_idx:end_idx]
+                questions = json.loads(json_str)
+                logger.info(f"Generated {len(questions)} programming questions")
+                return questions
+            else:
+                logger.error("No JSON array found in response")
+                return self._generate_fallback_questions(topic, difficulty, num_questions)
+                
+        except json.JSONDecodeError as e:
+            logger.error(f"JSON parsing error: {e}")
+            logger.error(f"Response was: {response[:500]}")
+            return self._generate_fallback_questions(topic, difficulty, num_questions)
+        except Exception as e:
+            logger.error(f"Error generating questions: {e}")
+            return self._generate_fallback_questions(topic, difficulty, num_questions)
+    
+    def _generate_fallback_questions(self, topic: str, difficulty: str, num_questions: int) -> List[Dict[str, Any]]:
+        """Generate basic fallback questions if Ollama fails"""
+        return [
+            {
+                "question_text": f"Write a Python function to solve a {difficulty} level problem related to {topic}. "
+                                f"The function should take appropriate inputs and return the expected output. "
+                                f"Include proper error handling and edge cases.",
+                "difficulty": difficulty,
+                "marks": 10,
+                "function_signature": "def solve_problem(input_data):",
+                "test_cases": [
+                    {"input": "test_input_1", "expected_output": "expected_1", "explanation": "Basic test case"},
+                    {"input": "test_input_2", "expected_output": "expected_2", "explanation": "Edge case"},
+                    {"input": "test_input_3", "expected_output": "expected_3", "explanation": "Complex case"}
+                ],
+                "hints": [
+                    f"Consider using appropriate data structures for {topic}",
+                    "Handle edge cases carefully",
+                    "Optimize for time complexity"
+                ],
+                "time_complexity": "O(n)"
+            }
+            for i in range(num_questions)
+        ]
+    
+    def generate_programming_test_cases(self, code: str, function_name: str) -> List[Dict[str, Any]]:
+        """Generate test cases for programming problems"""
+        
+        prompt = f"""
+Generate comprehensive test cases for the following programming problem:
+
+PROBLEM DESCRIPTION:
+{code}
+
+FUNCTION NAME: {function_name}
+DIFFICULTY LEVEL: {difficulty}
+
+Please generate 5-7 test cases that cover:
+1. Basic functionality (normal cases)
+2. Edge cases (empty inputs, single elements, etc.)
+3. Boundary conditions (min/max values)
+4. Special cases (negative numbers, special characters, etc.)
+
+For each test case, provide:
+- Input parameters (as they would be passed to the function)
+- Expected output
+- Brief description of what the test case validates
+
+Format your response as a JSON array with this structure:
+[
+  {{
+    "input": "(parameter1, parameter2, ...)",
+    "expected": "expected_output",
+    "description": "what this test validates"
+  }}
+]
+
+IMPORTANT: Return ONLY the JSON array, no additional text or explanation.
+"""
+        
+        # Increase timeout for generation tasks
+        response = self.generate_completion(prompt, max_tokens=1500, timeout=180)
+        
+        # Check for error responses
+        if response.startswith(('TIMEOUT:', 'CONNECTION_ERROR:', 'REQUEST_ERROR:')):
+            logger.error(f"Test case generation failed: {response}")
+            return []
+        
+        try:
+            # Try to extract JSON from response
+            import re
+            json_match = re.search(r'\[.*\]', response, re.DOTALL)
+            if json_match:
+                test_cases = json.loads(json_match.group())
+                logger.info(f"Successfully generated {len(test_cases)} test cases")
+                return test_cases
+            else:
+                logger.error(f"Could not extract JSON from Ollama response. Response: {response[:200]}")
+                return []
+        except json.JSONDecodeError as e:
+            logger.error(f"Failed to parse test cases JSON: {e}. Response: {response[:200]}")
+            return []
+    
+    def generate_mcq_questions(self, topic: str, difficulty: str, count: int = 5) -> List[Dict[str, Any]]:
+        """Generate MCQ questions for a given topic"""
+        
+        prompt = f"""
+Generate {count} multiple choice questions (MCQ) on the topic: {topic}
+Difficulty level: {difficulty}
+
+For each question, provide:
+- Question text
+- 4 options (A, B, C, D)
+- Correct answer (letter)
+- Brief explanation
+
+Format your response as a JSON array with this structure:
+[
+  {{
+    "question": "question text",
+    "options": ["option A", "option B", "option C", "option D"],
+    "correct_answer": "A",
+    "explanation": "why this is correct"
+  }}
+]
+
+IMPORTANT: Return ONLY the JSON array, no additional text.
+"""
+        
+        # Increase timeout for generation tasks
+        response = self.generate_completion(prompt, max_tokens=2000, timeout=180)
+        
+        # Check for error responses
+        if response.startswith(('TIMEOUT:', 'CONNECTION_ERROR:', 'REQUEST_ERROR:')):
+            logger.error(f"MCQ Generation failed: {response}")
+            return []
+        
+        try:
+            import re
+            json_match = re.search(r'\[.*\]', response, re.DOTALL)
+            if json_match:
+                questions = json.loads(json_match.group())
+                logger.info(f"Successfully generated {len(questions)} MCQ questions")
+                return questions
+            else:
+                logger.error(f"Could not extract JSON from Ollama response. Response: {response[:200]}")
+                return []
+        except json.JSONDecodeError as e:
+            logger.error(f"Failed to parse MCQ JSON: {e}. Response: {response[:200]}")
+            return []
+    
+    def generate_reasoning_questions(self, topic: str, difficulty: str, count: int = 5) -> List[Dict[str, Any]]:
+        """Generate reasoning questions for a given topic"""
+        
+        prompt = f"""
+Generate {count} reasoning/analytical questions on the topic: {topic}
+Difficulty level: {difficulty}
+
+These should be logical reasoning, pattern recognition, or analytical thinking questions.
+
+For each question, provide:
+- Question text (can include patterns, sequences, or logical scenarios)
+- Correct answer
+- Brief explanation of the reasoning
+
+Format your response as a JSON array with this structure:
+[
+  {{
+    "question": "question text with scenario/pattern",
+    "correct_answer": "the answer",
+    "explanation": "reasoning behind the answer"
+  }}
+]
+
+IMPORTANT: Return ONLY the JSON array, no additional text.
+"""
+        
+        # Increase timeout for generation tasks
+        response = self.generate_completion(prompt, max_tokens=2000, timeout=180)
+        
+        # Check for error responses
+        if response.startswith(('TIMEOUT:', 'CONNECTION_ERROR:', 'REQUEST_ERROR:')):
+            logger.error(f"Reasoning Generation failed: {response}")
+            return []
+        
+        try:
+            import re
+            json_match = re.search(r'\[.*\]', response, re.DOTALL)
+            if json_match:
+                questions = json.loads(json_match.group())
+                logger.info(f"Successfully generated {len(questions)} reasoning questions")
+                return questions
+            else:
+                logger.error(f"Could not extract JSON from Ollama response. Response: {response[:200]}")
+                return []
+        except json.JSONDecodeError as e:
+            logger.error(f"Failed to parse reasoning questions JSON: {e}. Response: {response[:200]}")
+            return []
+    
+    def answer_admin_question(self, question: str, context: Dict[str, Any] = None) -> str:
+        """Answer admin questions about exam data"""
+        
+        context_str = ""
+        if context:
+            context_str = f"\n\nCONTEXT DATA:\n{json.dumps(context, indent=2)}"
+        
+        prompt = f"""
+You are an AI assistant helping an exam administrator. Answer the following question based on the provided context:
+
+QUESTION: {question}{context_str}
+
+Provide a clear, concise, and helpful answer. If you need to reference specific data from the context, do so explicitly. If the context doesn't contain enough information to answer fully, state what additional information would be needed.
+"""
+        
+        return self.generate_completion(prompt, max_tokens=1000)
 
 # Initialize global Ollama report generator
 try:

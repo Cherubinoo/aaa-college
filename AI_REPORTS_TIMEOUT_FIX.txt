@@ -1,0 +1,125 @@
+========================================
+AI REPORTS TIMEOUT & FEEDBACK IMPROVEMENTS
+========================================
+
+ISSUE: Ollama AI report generation was timing out at 120 seconds
+
+FIXES APPLIED:
+========================================
+
+1. BACKEND - Increased Timeout
+   File: compiler/ollama_integration.py
+   - Changed timeout from 120s to 300s (5 minutes)
+   - Line 152: generate_completion(prompt, max_tokens=3000, timeout=300)
+
+2. FRONTEND - Enhanced User Experience
+   File: compiler/templates/ai_reports.html
+   
+   NEW FEATURES:
+   - Live timer showing elapsed time (updates every second)
+   - Animated progress bar
+   - Warning at 2 minutes: "Still processing... Ollama is working hard!"
+   - Alert at 4 minutes: "Taking longer than expected. Check Ollama."
+   - Frontend timeout at 5 minutes 20 seconds
+   - Detailed error messages with troubleshooting steps
+   - Retry button on failure
+   - Copy to clipboard button for generated reports
+
+   BEFORE:
+   - Simple loading spinner
+   - 120 second timeout
+   - Generic error message
+
+   AFTER:
+   - Real-time progress with timer
+   - 300 second backend + 320 second frontend timeout
+   - Helpful error messages with solutions
+   - User-friendly retry mechanism
+
+========================================
+WHAT USER SEES NOW:
+========================================
+
+When generating AI report:
+
+1. LOADING STATE:
+   - Spinner animation
+   - "Generating AI Report..."
+   - "This may take up to 5 minutes"
+   - Progress bar
+   - Timer: "Time elapsed: 15s"
+
+2. AT 2 MINUTES (120s):
+   - Timer continues
+   - Yellow warning: "Still processing... Ollama is working hard!"
+
+3. AT 4 MINUTES (240s):
+   - Timer continues
+   - Red alert: "This is taking longer than expected"
+
+4. SUCCESS (before 5 min):
+   - Green success message
+   - AI-generated report displayed
+   - Download PDF button
+   - Copy to clipboard button
+
+5. ERROR/TIMEOUT (after 5 min):
+   - Red error box
+   - Clear error message
+   - Troubleshooting steps:
+     * Check Ollama is running
+     * Verify llama3 model installed
+     * Check server logs
+     * Try smaller exam
+     * Restart Ollama
+   - RETRY button
+
+========================================
+HOW TO TEST:
+========================================
+
+1. Restart Flask: python app.py
+
+2. Go to: http://127.0.0.1:5000/ai_reports
+
+3. Click "Exam Reports" tab
+
+4. Select an exam
+
+5. Click "Load Report"
+
+6. Watch the timer count up
+
+7. If Ollama is slow, you'll see warnings
+
+8. If timeout, you'll see helpful error message
+
+========================================
+TROUBLESHOOTING TIPS SHOWN TO USER:
+========================================
+
+1. Check if Ollama is running: ollama list
+2. Verify llama3 model: ollama pull llama3
+3. Check server logs for errors
+4. Try a smaller exam
+5. Restart Ollama service
+
+========================================
+TIMEOUTS:
+========================================
+
+Backend (Ollama): 300 seconds (5 minutes)
+Frontend (Browser): 320 seconds (5 min 20 sec)
+
+This gives Ollama enough time to process complex reports
+while still preventing infinite hangs.
+
+========================================
+TESTING NOTES:
+========================================
+
+- If Ollama responds quickly (30-60s): Report shows immediately
+- If Ollama is slow (2-4 min): User sees progress and warnings
+- If Ollama times out (5+ min): User sees clear error with retry
+
+All timeouts are now increased and user gets clear feedback!

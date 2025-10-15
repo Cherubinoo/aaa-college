@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>View Recordings - Admin Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+        }
+        
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+            padding-bottom: 20px;
+            border-bottom: 2px solid #e0e0e0;
+        }
+        
+        h1 {
+            color: #333;
+            font-size: 32px;
+        }
+        
+        .btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.3s;
+            text-decoration: none;
+            display: inline-block;
+        }
+        
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+        }
+        
+        .btn-secondary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(108, 117, 125, 0.4);
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        
+        .filters {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 30px;
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+        
+        .filter-group {
+            flex: 1;
+            min-width: 200px;
+        }
+        
+        .filter-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #555;
+        }
+        
+        .filter-group select, .filter-group input {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+        
+        .recordings-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+            gap: 25px;
+            margin-top: 30px;
+        }
+        
+        .recording-card {
+            background: white;
+            border: 2px solid #e0e0e0;
+            border-radius: 12px;
+            padding: 20px;
+            transition: all 0.3s;
+        }
+        
+        .recording-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            border-color: #667eea;
+        }
+        
+        .recording-header {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 15px;
+        }
+        
+        .recording-icon {
+            width: 50px;
+            height: 50px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            color: white;
+        }
+        
+        .video-icon {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        
+        .audio-icon {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        }
+        
+        .recording-info h3 {
+            font-size: 16px;
+            color: #333;
+            margin-bottom: 5px;
+        }
+        
+        .recording-info p {
+            font-size: 13px;
+            color: #666;
+        }
+        
+        .recording-details {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+        }
+        
+        .detail-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+        
+        .detail-item:last-child {
+            margin-bottom: 0;
+        }
+        
+        .detail-label {
+            color: #666;
+            font-weight: 500;
+        }
+        
+        .detail-value {
+            color: #333;
+            font-weight: 600;
+        }
+        
+        .recording-actions {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .recording-actions button {
+            flex: 1;
+            font-size: 12px;
+            padding: 10px;
+        }
+        
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+        
+        .btn-info {
+            background: #17a2b8;
+            color: white;
+        }
+        
+        .btn-danger {
+            background: #dc3545;
+            color: white;
+        }
+        
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.8);
+        }
+        
+        .modal-content {
+            background-color: #1a1a1a;
+            margin: 3% auto;
+            padding: 30px;
+            border-radius: 15px;
+            width: 90%;
+            max-width: 1200px;
+        }
+        
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            color: white;
+        }
+        
+        .close {
+            font-size: 32px;
+            font-weight: bold;
+            color: white;
+            cursor: pointer;
+        }
+        
+        .close:hover {
+            color: #667eea;
+        }
+        
+        video, audio {
+            width: 100%;
+            border-radius: 10px;
+            background: #000;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+        
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #999;
+        }
+        
+        .empty-state i {
+            font-size: 64px;
+            margin-bottom: 20px;
+            color: #ddd;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1><i class="fas fa-video"></i> Exam Recordings</h1>
+            <div>
+                <a href="/admin" class="btn btn-secondary">← Back to Dashboard</a>
+            </div>
+        </div>
+        
+        <div class="filters">
+            <div class="filter-group">
+                <label for="examFilter">Filter by Exam:</label>
+                <select id="examFilter" onchange="loadRecordings()">
+                    <option value="">All Exams</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label for="candidateFilter">Filter by Candidate:</label>
+                <select id="candidateFilter" onchange="loadRecordings()">
+                    <option value="">All Candidates</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label for="typeFilter">Recording Type:</label>
+                <select id="typeFilter" onchange="loadRecordings()">
+                    <option value="">All Types</option>
+                    <option value="video">Video Only</option>
+                    <option value="audio">Audio Only</option>
+                </select>
+            </div>
+        </div>
+        
+        <div id="loading" class="loading">
+            <i class="fas fa-spinner fa-spin"></i>
+            <p>Loading recordings...</p>
+        </div>
+        
+        <div id="recordingsContainer" class="recordings-grid" style="display: none;"></div>
+        
+        <div id="emptyState" class="empty-state" style="display: none;">
+            <i class="fas fa-video-slash"></i>
+            <h3>No Recordings Found</h3>
+            <p>No exam recordings are available yet.</p>
+        </div>
+    </div>
+    
+    <!-- Video Modal -->
+    <div id="videoModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="modalTitle">Video Recording</h2>
+                <span class="close" onclick="closeModal('videoModal')">&times;</span>
+            </div>
+            <video id="videoPlayer" controls></video>
+        </div>
+    </div>
+    
+    <!-- Audio Modal -->
+    <div id="audioModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="audioModalTitle">Audio Recording</h2>
+                <span class="close" onclick="closeModal('audioModal')">&times;</span>
+            </div>
+            <audio id="audioPlayer" controls></audio>
+        </div>
+    </div>
+    
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            loadFilters();
+            loadRecordings();
+        });
+        
+        async function loadFilters() {
+            try {
+                // Load exams for filter
+                const examsResponse = await fetch('/api/admin/exams');
+                const examsData = await examsResponse.json();
+                const examSelect = document.getElementById('examFilter');
+                
+                examsData.exams.forEach(exam => {
+                    const option = document.createElement('option');
+                    option.value = exam.id;
+                    option.textContent = exam.title;
+                    examSelect.appendChild(option);
+                });
+                
+                // Load candidates for filter
+                const candidatesResponse = await fetch('/api/admin/candidates');
+                const candidatesData = await candidatesResponse.json();
+                const candidateSelect = document.getElementById('candidateFilter');
+                
+                candidatesData.candidates.forEach(candidate => {
+                    const option = document.createElement('option');
+                    option.value = candidate.username;
+                    option.textContent = candidate.name;
+                    candidateSelect.appendChild(option);
+                });
+            } catch (error) {
+                console.error('Error loading filters:', error);
+            }
+        }
+        
+        async function loadRecordings() {
+            const container = document.getElementById('recordingsContainer');
+            const loading = document.getElementById('loading');
+            const emptyState = document.getElementById('emptyState');
+            
+            try {
+                loading.style.display = 'block';
+                container.style.display = 'none';
+                emptyState.style.display = 'none';
+                
+                const examFilter = document.getElementById('examFilter').value;
+                const candidateFilter = document.getElementById('candidateFilter').value;
+                const typeFilter = document.getElementById('typeFilter').value;
+                
+                let url = '/api/admin/recordings?';
+                if (examFilter) url += `exam_id=${examFilter}&`;
+                if (candidateFilter) url += `candidate=${candidateFilter}&`;
+                if (typeFilter) url += `type=${typeFilter}&`;
+                
+                const response = await fetch(url);
+                const data = await response.json();
+                
+                loading.style.display = 'none';
+                
+                if (data.recordings && data.recordings.length > 0) {
+                    displayRecordings(data.recordings);
+                    container.style.display = 'grid';
+                } else {
+                    emptyState.style.display = 'block';
+                }
+            } catch (error) {
+                console.error('Error loading recordings:', error);
+                loading.innerHTML = '<p style="color: red;">Error loading recordings</p>';
+            }
+        }
+        
+        function displayRecordings(recordings) {
+            const container = document.getElementById('recordingsContainer');
+            container.innerHTML = '';
+            
+            recordings.forEach(recording => {
+                const card = createRecordingCard(recording);
+                container.appendChild(card);
+            });
+        }
+        
+        function createRecordingCard(recording) {
+            const card = document.createElement('div');
+            card.className = 'recording-card';
+            
+            const isVideo = recording.recording_type === 'video';
+            const iconClass = isVideo ? 'video-icon' : 'audio-icon';
+            const icon = isVideo ? 'fa-video' : 'fa-microphone';
+            
+            card.innerHTML = `
+                <div class="recording-header">
+                    <div class="recording-icon ${iconClass}">
+                        <i class="fas ${icon}"></i>
+                    </div>
+                    <div class="recording-info">
+                        <h3>${recording.candidate_name}</h3>
+                        <p>${recording.exam_title}</p>
+                    </div>
+                </div>
+                
+                <div class="recording-details">
+                    <div class="detail-item">
+                        <span class="detail-label">Username:</span>
+                        <span class="detail-value">${recording.candidate_username}</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Date:</span>
+                        <span class="detail-value">${new Date(recording.recorded_at).toLocaleDateString()}</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Time:</span>
+                        <span class="detail-value">${new Date(recording.recorded_at).toLocaleTimeString()}</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Type:</span>
+                        <span class="detail-value">${isVideo ? 'Video' : 'Audio'}</span>
+                    </div>
+                </div>
+                
+                <div class="recording-actions">
+                    <button class="btn btn-success" onclick="playRecording('${recording.file_path}', '${recording.recording_type}', '${recording.candidate_name}', '${recording.exam_title}')">
+                        <i class="fas fa-play"></i> Play
+                    </button>
+                    <button class="btn btn-info" onclick="downloadRecording('${recording.file_path}', '${recording.candidate_name}_${recording.exam_title}')">
+                        <i class="fas fa-download"></i> Download
+                    </button>
+                </div>
+            `;
+            
+            return card;
+        }
+        
+        function playRecording(filePath, type, candidateName, examTitle) {
+            if (type === 'video') {
+                document.getElementById('modalTitle').textContent = `${candidateName} - ${examTitle}`;
+                document.getElementById('videoPlayer').src = filePath;
+                document.getElementById('videoModal').style.display = 'block';
+            } else {
+                document.getElementById('audioModalTitle').textContent = `${candidateName} - ${examTitle}`;
+                document.getElementById('audioPlayer').src = filePath;
+                document.getElementById('audioModal').style.display = 'block';
+            }
+        }
+        
+        function closeModal(modalId) {
+            const modal = document.getElementById(modalId);
+            modal.style.display = 'none';
+            
+            // Stop playback
+            if (modalId === 'videoModal') {
+                document.getElementById('videoPlayer').pause();
+                document.getElementById('videoPlayer').src = '';
+            } else {
+                document.getElementById('audioPlayer').pause();
+                document.getElementById('audioPlayer').src = '';
+            }
+        }
+        
+        function downloadRecording(filePath, fileName) {
+            const link = document.createElement('a');
+            link.href = filePath;
+            link.download = fileName;
+            link.click();
+        }
+        
+        // Close modal when clicking outside
+        window.onclick = function(event) {
+            if (event.target.classList.contains('modal')) {
+                closeModal(event.target.id);
+            }
+        }
+    </script>
+</body>
+</html>

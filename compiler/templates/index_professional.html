@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ExamGuard AI - Next-Gen Proctoring System</title>
+    
+    <!-- Modern Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    
+    <!-- Icons -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    
+    <!-- AOS Animation -->
+    <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">
+    
+    <style>
+        :root {
+            --primary-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            --secondary-gradient: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            --success-gradient: linear-gradient(135deg, #13f1fc 0%, #0470dc 100%);
+            --dark-gradient: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #0a0e27;
+            overflow-x: hidden;
+            position: relative;
+        }
+        
+        /* Animated Background */
+        .animated-bg {
+            position: fixed;
+            width: 100%;
+            height: 100%;
+            top: 0;
+            left: 0;
+            z-index: -1;
+            background: linear-gradient(45deg, #0a0e27, #1a1f3a);
+        }
+        
+        .animated-bg::before {
+            content: '';
+            position: absolute;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle, rgba(102, 126, 234, 0.1) 1px, transparent 1px);
+            background-size: 50px 50px;
+            animation: moveGrid 20s linear infinite;
+        }
+        
+        @keyframes moveGrid {
+            0% { transform: translate(0, 0); }
+            100% { transform: translate(50px, 50px); }
+        }
+        
+        /* Floating Particles */
+        .particle {
+            position: fixed;
+            pointer-events: none;
+            opacity: 0.5;
+            animation: float 20s infinite;
+        }
+        
+        @keyframes float {
+            0%, 100% { transform: translateY(0) translateX(0) rotate(0deg); }
+            33% { transform: translateY(-100px) translateX(100px) rotate(120deg); }
+            66% { transform: translateY(100px) translateX(-100px) rotate(240deg); }
+        }
+        
+        /* Hero Section */
+        .hero {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            position: relative;
+        }
+        
+        .hero-content {
+            text-align: center;
+            z-index: 10;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        .logo-container {
+            margin-bottom: 30px;
+            position: relative;
+            display: inline-block;
+        }
+        
+        .logo {
+            width: 120px;
+            height: 120px;
+            background: var(--primary-gradient);
+            border-radius: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 48px;
+            color: white;
+            box-shadow: 0 20px 60px rgba(102, 126, 234, 0.4);
+            animation: pulse 2s infinite;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .logo::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: linear-gradient(45deg, transparent, rgba(255,255,255,0.3), transparent);
+            transform: rotate(45deg);
+            animation: shine 3s infinite;
+        }
+        
+        @keyframes shine {
+            0% { transform: translateX(-100%) translateY(-100%) rotate(45deg); }
+            100% { transform: translateX(100%) translateY(100%) rotate(45deg); }
+        }
+        
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+        
+        .hero-title {
+            font-size: 72px;
+            font-weight: 900;
+            background: linear-gradient(135deg, #667eea, #764ba2, #f093fb);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 20px;
+            animation: gradientMove 3s ease infinite;
+            background-size: 200% 200%;
+        }
+        
+        @keyframes gradientMove {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        
+        .hero-subtitle {
+            font-size: 24px;
+            color: #a8b2d1;
+            margin-bottom: 50px;
+            font-weight: 300;
+        }
+        
+        .feature-pills {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin-bottom: 50px;
+        }
+        
+        .pill {
+            padding: 12px 24px;
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 50px;
+            color: white;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            transition: all 0.3s;
+        }
+        
+        .pill:hover {
+            background: rgba(102, 126, 234, 0.2);
+            transform: translateY(-3px);
+            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.3);
+        }
+        
+        .pill i {
+            color: #667eea;
+        }
+        
+        /* Login Card */
+        .login-card {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 30px;
+            padding: 50px;
+            max-width: 500px;
+            margin: 0 auto;
+            box-shadow: 0 30px 60px rgba(0, 0, 0, 0.3);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .login-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: var(--primary-gradient);
+            animation: loadingBar 2s ease infinite;
+        }
+        
+        @keyframes loadingBar {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(100%); }
+        }
+        
+        .role-selector {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+        
+        .role-btn {
+            flex: 1;
+            padding: 15px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 2px solid transparent;
+            border-radius: 15px;
+            color: white;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-size: 16px;
+            font-weight: 600;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .role-btn::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 0;
+            height: 0;
+            background: rgba(102, 126, 234, 0.3);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            transition: width 0.6s, height 0.6s;
+        }
+        
+        .role-btn:hover::before {
+            width: 300px;
+            height: 300px;
+        }
+        
+        .role-btn.active {
+            background: var(--primary-gradient);
+            border-color: #667eea;
+            transform: scale(1.05);
+        }
+        
+        .input-group {
+            margin-bottom: 25px;
+            position: relative;
+        }
+        
+        .input-group label {
+            display: block;
+            color: #a8b2d1;
+            margin-bottom: 10px;
+            font-size: 14px;
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        .input-wrapper {
+            position: relative;
+        }
+        
+        .input-wrapper i {
+            position: absolute;
+            left: 20px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #667eea;
+            font-size: 18px;
+        }
+        
+        .modern-input {
+            width: 100%;
+            padding: 15px 20px 15px 50px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            color: white;
+            font-size: 16px;
+            transition: all 0.3s;
+        }
+        
+        .modern-input:focus {
+            outline: none;
+            border-color: #667eea;
+            background: rgba(102, 126, 234, 0.1);
+            box-shadow: 0 0 30px rgba(102, 126, 234, 0.3);
+        }
+        
+        .modern-input::placeholder {
+            color: rgba(255, 255, 255, 0.3);
+        }
+        
+        .login-btn {
+            width: 100%;
+            padding: 18px;
+            background: var(--primary-gradient);
+            border: none;
+            border-radius: 15px;
+            color: white;
+            font-size: 18px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s;
+            position: relative;
+            overflow: hidden;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+        
+        .login-btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
+            transition: left 0.5s;
+        }
+        
+        .login-btn:hover::before {
+            left: 100%;
+        }
+        
+        .login-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 20px 40px rgba(102, 126, 234, 0.4);
+        }
+        
+        /* Stats Section */
+        .stats-section {
+            margin-top: 100px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 30px;
+        }
+        
+        .stat-card {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            padding: 30px;
+            text-align: center;
+            transition: all 0.3s;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle, rgba(102, 126, 234, 0.1) 0%, transparent 70%);
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        
+        .stat-card:hover::before {
+            opacity: 1;
+        }
+        
+        .stat-card:hover {
+            transform: translateY(-10px);
+            border-color: #667eea;
+        }
+        
+        .stat-icon {
+            width: 60px;
+            height: 60px;
+            margin: 0 auto 20px;
+            background: var(--primary-gradient);
+            border-radius: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            color: white;
+        }
+        
+        .stat-value {
+            font-size: 36px;
+            font-weight: 800;
+            color: white;
+            margin-bottom: 10px;
+        }
+        
+        .stat-label {
+            color: #a8b2d1;
+            font-size: 14px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        /* Responsive */
+        @media (max-width: 768px) {
+            .hero-title {
+                font-size: 48px;
+            }
+            
+            .hero-subtitle {
+                font-size: 18px;
+            }
+            
+            .login-card {
+                padding: 30px;
+            }
+        }
+        
+        /* Loading Animation */
+        .loader {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            z-index: 9999;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .loader.active {
+            display: flex;
+        }
+        
+        .loader-content {
+            text-align: center;
+        }
+        
+        .loader-spinner {
+            width: 80px;
+            height: 80px;
+            border: 4px solid rgba(102, 126, 234, 0.3);
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .loader-text {
+            color: white;
+            font-size: 18px;
+        }
+    </style>
+</head>
+<body>
+    <!-- Animated Background -->
+    <div class="animated-bg"></div>
+    
+    <!-- Floating Particles -->
+    <div class="particle" style="top: 10%; left: 10%; animation-delay: 0s;">
+        <i class="fas fa-brain" style="color: #667eea; font-size: 30px;"></i>
+    </div>
+    <div class="particle" style="top: 20%; right: 10%; animation-delay: 2s;">
+        <i class="fas fa-shield-alt" style="color: #764ba2; font-size: 25px;"></i>
+    </div>
+    <div class="particle" style="bottom: 20%; left: 15%; animation-delay: 4s;">
+        <i class="fas fa-lock" style="color: #f093fb; font-size: 35px;"></i>
+    </div>
+    <div class="particle" style="bottom: 10%; right: 20%; animation-delay: 6s;">
+        <i class="fas fa-eye" style="color: #667eea; font-size: 28px;"></i>
+    </div>
+    
+    <!-- Hero Section -->
+    <div class="hero">
+        <div class="hero-content">
+            <!-- Logo -->
+            <div class="logo-container" data-aos="zoom-in">
+                <div class="logo">
+                    <i class="fas fa-graduation-cap"></i>
+                </div>
+            </div>
+            
+            <!-- Title -->
+            <h1 class="hero-title" data-aos="fade-up" data-aos-delay="200">
+                ExamGuard AI
+            </h1>
+            
+            <!-- Subtitle -->
+            <p class="hero-subtitle" data-aos="fade-up" data-aos-delay="300">
+                Next-Generation AI-Powered Exam Proctoring System
+            </p>
+            
+            <!-- Feature Pills -->
+            <div class="feature-pills" data-aos="fade-up" data-aos-delay="400">
+                <div class="pill">
+                    <i class="fas fa-robot"></i>
+                    <span>AI-Powered Monitoring</span>
+                </div>
+                <div class="pill">
+                    <i class="fas fa-video"></i>
+                    <span>Real-time Proctoring</span>
+                </div>
+                <div class="pill">
+                    <i class="fas fa-microphone"></i>
+                    <span>Audio Analysis</span>
+                </div>
+                <div class="pill">
+                    <i class="fas fa-chart-line"></i>
+                    <span>Advanced Analytics</span>
+                </div>
+            </div>
+            
+            <!-- Login Card -->
+            <div class="login-card" data-aos="fade-up" data-aos-delay="500">
+                <form id="loginForm" method="POST" action="/login">
+                    <!-- Role Selector -->
+                    <div class="role-selector">
+                        <button type="button" class="role-btn" onclick="selectRole('admin')">
+                            <i class="fas fa-user-shield"></i> Admin
+                        </button>
+                        <button type="button" class="role-btn" onclick="selectRole('candidate')">
+                            <i class="fas fa-user-graduate"></i> Candidate
+                        </button>
+                        <button type="button" class="role-btn" onclick="selectRole('developer')">
+                            <i class="fas fa-code"></i> Developer
+                        </button>
+                    </div>
+                    
+                    <input type="hidden" name="role" id="role" value="">
+                    
+                    <!-- Username Input -->
+                    <div class="input-group">
+                        <label>Username</label>
+                        <div class="input-wrapper">
+                            <i class="fas fa-user"></i>
+                            <input type="text" name="username" id="username" class="modern-input" placeholder="Enter your username" required>
+                        </div>
+                    </div>
+                    
+                    <!-- Password Input -->
+                    <div class="input-group">
+                        <label>Password</label>
+                        <div class="input-wrapper">
+                            <i class="fas fa-lock"></i>
+                            <input type="password" name="password" id="password" class="modern-input" placeholder="Enter your password" required>
+                        </div>
+                    </div>
+                    
+                    <!-- Login Button -->
+                    <button type="submit" class="login-btn">
+                        <i class="fas fa-sign-in-alt"></i> LOGIN
+                    </button>
+                </form>
+                
+                <!-- Credentials Display -->
+                <div style="margin-top: 30px; padding-top: 30px; border-top: 1px solid rgba(255,255,255,0.1);">
+                    <h4 style="color: #a8b2d1; margin-bottom: 20px; text-align: center; font-size: 14px; text-transform: uppercase; letter-spacing: 2px;">
+                        <i class="fas fa-key"></i> Demo Credentials
+                    </h4>
+                    <div style="display: grid; gap: 15px;">
+                        <div class="credential-card" onclick="fillCredentials('admin', 'admin', 'admin123')">
+                            <div style="display: flex; align-items: center; gap: 15px;">
+                                <div style="width: 40px; height: 40px; background: linear-gradient(135deg, #667eea, #764ba2); border-radius: 10px; display: flex; align-items: center; justify-content: center;">
+                                    <i class="fas fa-user-shield" style="color: white;"></i>
+                                </div>
+                                <div style="flex: 1;">
+                                    <div style="color: white; font-weight: 600;">Admin Account</div>
+                                    <div style="color: #a8b2d1; font-size: 12px;">Username: admin | Password: admin123</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="credential-card" onclick="fillCredentials('candidate', 'candidate1', 'cand123')">
+                            <div style="display: flex; align-items: center; gap: 15px;">
+                                <div style="width: 40px; height: 40px; background: linear-gradient(135deg, #11998e, #38ef7d); border-radius: 10px; display: flex; align-items: center; justify-content: center;">
+                                    <i class="fas fa-user-graduate" style="color: white;"></i>
+                                </div>
+                                <div style="flex: 1;">
+                                    <div style="color: white; font-weight: 600;">Candidate Account</div>
+                                    <div style="color: #a8b2d1; font-size: 12px;">Username: candidate1 | Password: cand123</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="credential-card" onclick="fillCredentials('developer', 'dev', 'dev123')">
+                            <div style="display: flex; align-items: center; gap: 15px;">
+                                <div style="width: 40px; height: 40px; background: linear-gradient(135deg, #f2994a, #f2c94c); border-radius: 10px; display: flex; align-items: center; justify-content: center;">
+                                    <i class="fas fa-code" style="color: white;"></i>
+                                </div>
+                                <div style="flex: 1;">
+                                    <div style="color: white; font-weight: 600;">Developer Account</div>
+                                    <div style="color: #a8b2d1; font-size: 12px;">Username: dev | Password: dev123</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <style>
+                .credential-card {
+                    background: rgba(255, 255, 255, 0.05);
+                    border: 1px solid rgba(255, 255, 255, 0.1);
+                    border-radius: 12px;
+                    padding: 15px;
+                    cursor: pointer;
+                    transition: all 0.3s;
+                }
+                
+                .credential-card:hover {
+                    background: rgba(102, 126, 234, 0.1);
+                    border-color: #667eea;
+                    transform: translateX(5px);
+                }
+            </style>
+            
+            <!-- Stats Section -->
+            <div class="stats-section" data-aos="fade-up" data-aos-delay="600">
+                <div class="stat-card">
+                    <div class="stat-icon">
+                        <i class="fas fa-users"></i>
+                    </div>
+                    <div class="stat-value">500+</div>
+                    <div class="stat-label">Active Users</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon">
+                        <i class="fas fa-file-alt"></i>
+                    </div>
+                    <div class="stat-value">1000+</div>
+                    <div class="stat-label">Exams Conducted</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon">
+                        <i class="fas fa-shield-alt"></i>
+                    </div>
+                    <div class="stat-value">99.9%</div>
+                    <div class="stat-label">Detection Accuracy</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon">
+                        <i class="fas fa-clock"></i>
+                    </div>
+                    <div class="stat-value">24/7</div>
+                    <div class="stat-label">Monitoring</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Loader -->
+    <div class="loader" id="loader">
+        <div class="loader-content">
+            <div class="loader-spinner"></div>
+            <div class="loader-text">Authenticating...</div>
+        </div>
+    </div>
+    
+    <!-- AOS Animation -->
+    <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
+    <script>
+        AOS.init({
+            duration: 1000,
+            once: true
+        });
+        
+        // Role Selection
+        function selectRole(role) {
+            // Remove active class from all buttons
+            document.querySelectorAll('.role-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            
+            // Add active class to selected button
+            event.target.closest('.role-btn').classList.add('active');
+            
+            // Set role value
+            document.getElementById('role').value = role;
+        }
+        
+        // Fill Credentials
+        function fillCredentials(role, username, password) {
+            // Select the role
+            document.querySelectorAll('.role-btn').forEach(btn => {
+                btn.classList.remove('active');
+                if (btn.textContent.toLowerCase().includes(role)) {
+                    btn.classList.add('active');
+                }
+            });
+            
+            // Fill the form
+            document.getElementById('role').value = role;
+            document.getElementById('username').value = username;
+            document.getElementById('password').value = password;
+            
+            // Visual feedback
+            document.getElementById('username').style.borderColor = '#667eea';
+            document.getElementById('password').style.borderColor = '#667eea';
+            setTimeout(() => {
+                document.getElementById('username').style.borderColor = '';
+                document.getElementById('password').style.borderColor = '';
+            }, 1000);
+        }
+        
+        // Form Submission
+        document.getElementById('loginForm').addEventListener('submit', function(e) {
+            // Check if role is selected
+            if (!document.getElementById('role').value) {
+                e.preventDefault();
+                alert('Please select a role');
+                return;
+            }
+            
+            // Show loader
+            document.getElementById('loader').classList.add('active');
+        });
+        
+        // Auto-select first role
+        document.addEventListener('DOMContentLoaded', function() {
+            document.querySelector('.role-btn').click();
+        });
+        
+        // Animated counter for stats
+        function animateValue(element, start, end, duration) {
+            let startTimestamp = null;
+            const step = (timestamp) => {
+                if (!startTimestamp) startTimestamp = timestamp;
+                const progress = Math.min((timestamp - startTimestamp) / duration, 1);
+                const value = Math.floor(progress * (end - start) + start);
+                element.textContent = value + (element.textContent.includes('%') ? '%' : '+');
+                if (progress < 1) {
+                    window.requestAnimationFrame(step);
+                }
+            };
+            window.requestAnimationFrame(step);
+        }
+        
+        // Animate stats on scroll
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    const statValue = entry.target.querySelector('.stat-value');
+                    const value = parseInt(statValue.textContent);
+                    animateValue(statValue, 0, value, 2000);
+                    observer.unobserve(entry.target);
+                }
+            });
+        });
+        
+        document.querySelectorAll('.stat-card').forEach(card => {
+            observer.observe(card);
+        });
+    </script>
+</body>
+</html>

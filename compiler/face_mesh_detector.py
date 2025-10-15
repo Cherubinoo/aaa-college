@@ -82,8 +82,15 @@ class FaceMeshDetector:
         base_path = Path(__file__).parent
         self.suspicious_video_dir = str(base_path / 'suspicious_video')
         self.suspicious_audio_dir = str(base_path / 'suspicious_audio')
+        self.logs_dir = str(base_path / 'monitoring_logs')
         os.makedirs(self.suspicious_video_dir, exist_ok=True)
         os.makedirs(self.suspicious_audio_dir, exist_ok=True)
+        os.makedirs(self.logs_dir, exist_ok=True)
+        
+        # Session logging
+        self.session_id = None
+        self.session_log_file = None
+        self.all_detections = []
         
         logger.info("Face Mesh Detector initialized")
     
@@ -91,7 +98,7 @@ class FaceMeshDetector:
         """Add callback for suspicious activity detection"""
         self.callbacks.append(callback)
     
-    def start_analysis(self, camera_index: int = 0) -> bool:
+    def start_analysis(self, camera_index: int = 0, session_id: str = None) -> bool:
         """Start face mesh analysis"""
         if not self.mediapipe_available:
             logger.error("Cannot start Face Mesh analysis - MediaPipe not available")
@@ -102,6 +109,14 @@ class FaceMeshDetector:
             return True
         
         try:
+            # Set session ID and create log file
+            self.session_id = session_id or f"session_{int(time.time())}"
+            self.session_log_file = os.path.join(self.logs_dir, f"face_detection_{self.session_id}.json")
+            self.all_detections = []
+            
+            logger.info(f"📹 Starting MediaPipe Face Detection for session: {self.session_id}")
+            logger.info(f"📝 Log file: {self.session_log_file}")
+            
             # Initialize camera
             self.camera = cv2.VideoCapture(camera_index)
             if not self.camera.isOpened():
@@ -127,7 +142,7 @@ class FaceMeshDetector:
             return False
     
     def stop_analysis(self):
-        """Stop face mesh analysis"""
+        """Stop face mesh analysis and save complete log"""
         self.is_analyzing = False
         
         if self.analysis_thread:
@@ -136,6 +151,35 @@ class FaceMeshDetector:
         if self.camera:
             self.camera.release()
             self.camera = None
+        
+        # Save complete session log
+        if self.session_log_file and self.all_detections:
+            try:
+                import json
+                log_data = {
+                    'session_id': self.session_id,
+                    'start_time': self.all_detections[0]['timestamp'] if self.all_detections else None,
+                    'end_time': time.time(),
+                    'total_detections': len(self.all_detections),
+                    'suspicious_events': len(self.suspicious_events),
+                    'suspicious_events_list': list(self.suspicious_events),
+                    'all_detections': self.all_detections[:500],  # Limit to last 500
+                    'summary': {
+                        'total_frames_analyzed': len(self.all_detections),
+                        'suspicious_count': len(self.suspicious_events),
+                        'max_yaw': max((d.get('yaw', 0) for d in self.all_detections), default=0),
+                        'min_yaw': min((d.get('yaw', 0) for d in self.all_detections), default=0),
+                        'avg_yaw': sum((d.get('yaw', 0) for d in self.all_detections)) / len(self.all_detections) if self.all_detections else 0
+                    }
+                }
+                
+                with open(self.session_log_file, 'w') as f:
+                    json.dump(log_data, f, indent=2, default=str)
+                
+                logger.info(f"✅ Saved complete face detection log: {self.session_log_file}")
+                logger.info(f"📊 Total detections: {len(self.all_detections)}, Suspicious: {len(self.suspicious_events)}")
+            except Exception as e:
+                logger.error(f"Error saving session log: {e}")
         
         logger.info("Face mesh analysis stopped")
     
@@ -155,6 +199,19 @@ class FaceMeshDetector:
                 
                 # Analyze frame for head pose
                 analysis_result = self._analyze_head_pose(frame)
+                
+                # Log ALL detections (not just suspicious ones)
+                if analysis_result:
+                    detection_log = {
+                        'timestamp': time.time(),
+                        'datetime': datetime.now().isoformat(),
+                        'yaw': analysis_result.get('yaw', 0),
+                        'pitch': analysis_result.get('pitch', 0),
+                        'roll': analysis_result.get('roll', 0),
+                        'face_detected': analysis_result.get('face_detected', False),
+                        'is_suspicious': False
+                    }
+                    self.all_detections.append(detection_log)
                 
                 if analysis_result:
                     self.detection_results.append(analysis_result)

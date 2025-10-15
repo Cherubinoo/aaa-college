@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Exam Allocation - Admin Panel</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .container { max-width: 1400px; margin: 30px auto; }
+        .card { border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); border: none; }
+        .nav-tabs .nav-link { color: #667eea; font-weight: 600; border-radius: 10px 10px 0 0; }
+        .nav-tabs .nav-link.active { background: linear-gradient(135deg, #667eea, #764ba2); color: white; }
+        .btn-primary { background: linear-gradient(135deg, #667eea, #764ba2); border: none; }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4); }
+        .question-item { background: #f8f9fa; padding: 20px; border-radius: 10px; margin-bottom: 15px; border-left: 4px solid #667eea; }
+        .ai-generating { display: none; background: #fff3cd; padding: 15px; border-radius: 10px; margin: 15px 0; }
+        .ai-generating.active { display: block; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <div class="card-header bg-white p-4">
+                <div class="d-flex justify-content-between align-items-center">
+                    <h2><i class="fas fa-plus-circle text-primary"></i> Create & Allocate Exam</h2>
+                    <a href="/admin" class="btn btn-secondary"><i class="fas fa-arrow-left"></i> Back</a>
+                </div>
+            </div>
+            <div class="card-body p-4">
+                <!-- Exam Type Tabs -->
+                <ul class="nav nav-tabs mb-4" id="examTypeTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" id="mcq-tab" data-bs-toggle="tab" data-bs-target="#mcq" type="button">
+                            <i class="fas fa-list-ul"></i> MCQ
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="reasoning-tab" data-bs-toggle="tab" data-bs-target="#reasoning" type="button">
+                            <i class="fas fa-brain"></i> Reasoning Logic
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="programming-tab" data-bs-toggle="tab" data-bs-target="#programming" type="button">
+                            <i class="fas fa-code"></i> Programming
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="mixed-tab" data-bs-toggle="tab" data-bs-target="#mixed" type="button">
+                            <i class="fas fa-layer-group"></i> Mixed
+                        </button>
+                    </li>
+                </ul>
+
+                <!-- Tab Content -->
+                <div class="tab-content" id="examTypeTabContent">
+                    <!-- MCQ Tab -->
+                    <div class="tab-pane fade show active" id="mcq" role="tabpanel">
+                        <h4>MCQ Exam Configuration</h4>
+                        <form id="mcq-form">
+                            <div class="row mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label">Exam Title</label>
+                                    <input type="text" class="form-control" name="title" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Duration (minutes)</label>
+                                    <input type="number" class="form-control" name="duration" required>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Description</label>
+                                <textarea class="form-control" name="description" rows="3"></textarea>
+                            </div>
+                            <div class="row mb-3">
+                                <div class="col-md-4">
+                                    <label class="form-label">Topic</label>
+                                    <input type="text" class="form-control" name="topic" required placeholder="e.g., Python Basics">
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label">Difficulty</label>
+                                    <select class="form-control" name="difficulty">
+                                        <option value="easy">Easy</option>
+                                        <option value="medium" selected>Medium</option>
+                                        <option value="hard">Hard</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label">Number of Questions</label>
+                                    <input type="number" class="form-control" name="question_count" value="5" min="1" max="20">
+                                </div>
+                            </div>
+                            <button type="button" class="btn btn-primary" onclick="generateMCQWithAI()">
+                                <i class="fas fa-magic"></i> Generate with AI (Ollama)
+                            </button>
+                            <div class="ai-generating" id="mcq-generating">
+                                <i class="fas fa-spinner fa-spin"></i> Generating questions with AI...
+                            </div>
+                            <div id="mcq-questions"></div>
+                            <button type="submit" class="btn btn-success mt-3" style="display:none;" id="mcq-submit">
+                                <i class="fas fa-check"></i> Create & Send to Manage Exams
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Reasoning Logic Tab -->
+                    <div class="tab-pane fade" id="reasoning" role="tabpanel">
+                        <h4>Reasoning Logic Exam Configuration</h4>
+                        <form id="reasoning-form">
+                            <div class="row mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label">Exam Title</label>
+                                    <input type="text" class="form-control" name="title" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Duration (minutes)</label>
+                                    <input type="number" class="form-control" name="duration" required>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Description</label>
+                                <textarea class="form-control" name="description" rows="3"></textarea>
+                            </div>
+                            <div class="row mb-3">
+                                <div class="col-md-4">
+                                    <label class="form-label">Topic</label>
+                                    <input type="text" class="form-control" name="topic" required placeholder="e.g., Logical Patterns">
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label">Difficulty</label>
+                                    <select class="form-control" name="difficulty">
+                                        <option value="easy">Easy</option>
+                                        <option value="medium" selected>Medium</option>
+                                        <option value="hard">Hard</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label">Number of Questions</label>
+                                    <input type="number" class="form-control" name="question_count" value="5" min="1" max="20">
+                                </div>
+                            </div>
+                            <button type="button" class="btn btn-primary" onclick="generateReasoningWithAI()">
+                                <i class="fas fa-magic"></i> Generate with AI (Ollama)
+                            </button>
+                            <div class="ai-generating" id="reasoning-generating">
+                                <i class="fas fa-spinner fa-spin"></i> Generating reasoning questions with AI...
+                            </div>
+                            <div id="reasoning-questions"></div>
+                            <button type="submit" class="btn btn-success mt-3" style="display:none;" id="reasoning-submit">
+                                <i class="fas fa-check"></i> Create & Send to Manage Exams
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Programming Tab -->
+                    <div class="tab-pane fade" id="programming" role="tabpanel">
+                        <h4>Programming Exam Configuration</h4>
+                        <form id="programming-form">
+                            <div class="row mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label">Exam Title</label>
+                                    <input type="text" class="form-control" name="title" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Duration (minutes)</label>
+                                    <input type="number" class="form-control" name="duration" required>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Description</label>
+                                <textarea class="form-control" name="description" rows="3"></textarea>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Problem Description</label>
+                                <textarea class="form-control" name="problem_description" rows="5" placeholder="Describe the programming problem..."></textarea>
+                            </div>
+                            <div class="row mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label">Function Name</label>
+                                    <input type="text" class="form-control" name="function_name" placeholder="e.g., fibonacci">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Difficulty</label>
+                                    <select class="form-control" name="difficulty">
+                                        <option value="easy">Easy</option>
+                                        <option value="medium" selected>Medium</option>
+                                        <option value="hard">Hard</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <button type="button" class="btn btn-primary" onclick="generateProgrammingTestCases()">
+                                <i class="fas fa-magic"></i> Generate Test Cases with AI
+                            </button>
+                            <div class="ai-generating" id="programming-generating">
+                                <i class="fas fa-spinner fa-spin"></i> Generating test cases with AI...
+                            </div>
+                            <div id="programming-testcases"></div>
+                            <button type="submit" class="btn btn-success mt-3" style="display:none;" id="programming-submit">
+                                <i class="fas fa-check"></i> Create Programming Exam
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Mixed Tab -->
+                    <div class="tab-pane fade" id="mixed" role="tabpanel">
+                        <h4>Mixed Exam Configuration</h4>
+                        <form id="mixed-form">
+                            <div class="row mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label">Exam Title</label>
+                                    <input type="text" class="form-control" name="title" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Duration (minutes)</label>
+                                    <input type="number" class="form-control" name="duration" required>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Description</label>
+                                <textarea class="form-control" name="description" rows="3"></textarea>
+                            </div>
+                            <div class="alert alert-info">
+                                <i class="fas fa-info-circle"></i> Mixed exams will include MCQ, Reasoning, and Programming questions.
+                            </div>
+                            <button type="submit" class="btn btn-success">
+                                <i class="fas fa-check"></i> Create Mixed Exam
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        async function generateMCQWithAI() {
+            const form = document.getElementById('mcq-form');
+            const formData = new FormData(form);
+            
+            document.getElementById('mcq-generating').classList.add('active');
+            
+            try {
+                const response = await fetch('/api/admin/generate_mcq', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        topic: formData.get('topic'),
+                        difficulty: formData.get('difficulty'),
+                        count: parseInt(formData.get('question_count'))
+                    })
+                });
+                
+                const data = await response.json();
+                displayMCQQuestions(data.questions || []);
+                document.getElementById('mcq-submit').style.display = 'block';
+            } catch (error) {
+                alert('Error generating questions: ' + error.message);
+            } finally {
+                document.getElementById('mcq-generating').classList.remove('active');
+            }
+        }
+
+        function displayMCQQuestions(questions) {
+            const container = document.getElementById('mcq-questions');
+            container.innerHTML = '<h5 class="mt-4">Generated Questions:</h5>';
+            
+            questions.forEach((q, index) => {
+                container.innerHTML += `
+                    <div class="question-item">
+                        <strong>Q${index + 1}:</strong> ${q.question}
+                        <ul class="mt-2">
+                            ${q.options.map((opt, i) => `<li>${String.fromCharCode(65 + i)}: ${opt}</li>`).join('')}
+                        </ul>
+                        <small><strong>Correct:</strong> ${q.correct_answer} | <strong>Explanation:</strong> ${q.explanation}</small>
+                    </div>
+                `;
+            });
+        }
+
+        async function generateReasoningWithAI() {
+            const form = document.getElementById('reasoning-form');
+            const formData = new FormData(form);
+            
+            document.getElementById('reasoning-generating').classList.add('active');
+            
+            try {
+                const response = await fetch('/api/admin/generate_reasoning', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        topic: formData.get('topic'),
+                        difficulty: formData.get('difficulty'),
+                        count: parseInt(formData.get('question_count'))
+                    })
+                });
+                
+                const data = await response.json();
+                displayReasoningQuestions(data.questions || []);
+                document.getElementById('reasoning-submit').style.display = 'block';
+            } catch (error) {
+                alert('Error generating questions: ' + error.message);
+            } finally {
+                document.getElementById('reasoning-generating').classList.remove('active');
+            }
+        }
+
+        function displayReasoningQuestions(questions) {
+            const container = document.getElementById('reasoning-questions');
+            container.innerHTML = '<h5 class="mt-4">Generated Questions:</h5>';
+            
+            questions.forEach((q, index) => {
+                container.innerHTML += `
+                    <div class="question-item">
+                        <strong>Q${index + 1}:</strong> ${q.question}
+                        <div class="mt-2">
+                            <small><strong>Answer:</strong> ${q.correct_answer}</small><br>
+                            <small><strong>Reasoning:</strong> ${q.explanation}</small>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        async function generateProgrammingTestCases() {
+            const form = document.getElementById('programming-form');
+            const formData = new FormData(form);
+            
+            document.getElementById('programming-generating').classList.add('active');
+            
+            try {
+                const response = await fetch('/api/admin/generate_test_cases', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        problem_description: formData.get('problem_description'),
+                        function_name: formData.get('function_name'),
+                        difficulty: formData.get('difficulty')
+                    })
+                });
+                
+                const data = await response.json();
+                displayTestCases(data.test_cases || []);
+                document.getElementById('programming-submit').style.display = 'block';
+            } catch (error) {
+                alert('Error generating test cases: ' + error.message);
+            } finally {
+                document.getElementById('programming-generating').classList.remove('active');
+            }
+        }
+
+        function displayTestCases(testCases) {
+            const container = document.getElementById('programming-testcases');
+            container.innerHTML = '<h5 class="mt-4">Generated Test Cases:</h5>';
+            
+            testCases.forEach((tc, index) => {
+                container.innerHTML += `
+                    <div class="question-item">
+                        <strong>Test ${index + 1}:</strong> ${tc.description}
+                        <div class="mt-2">
+                            <code>Input: ${tc.input}</code><br>
+                            <code>Expected: ${tc.expected}</code>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        // Form submissions
+        document.getElementById('mcq-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            await createExam('mcq', formData);
+        });
+
+        document.getElementById('reasoning-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            await createExam('reasoning', formData);
+        });
+
+        document.getElementById('programming-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            await createExam('programming', formData);
+        });
+
+        document.getElementById('mixed-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            await createExam('mixed', formData);
+        });
+
+        async function createExam(type, formData) {
+            const data = {
+                title: formData.get('title'),
+                description: formData.get('description'),
+                exam_type: type,
+                duration: parseInt(formData.get('duration')),
+                total_marks: 100 // Default
+            };
+            
+            try {
+                const response = await fetch('/api/admin/create_exam', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(data)
+                });
+                
+                const result = await response.json();
+                if (result.success) {
+                    alert('Exam created successfully!');
+                    window.location.href = '/manage_exams';
+                } else {
+                    alert('Error creating exam: ' + result.error);
+                }
+            } catch (error) {
+                alert('Error: ' + error.message);
+            }
+        }
+    </script>
+</body>
+</html>

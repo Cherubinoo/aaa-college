@@ -4,25 +4,44 @@
 # Environment variables (contains sensitive credentials)
 .env
 
-# Python cache
+# Python
 __pycache__/
-*.pyc
-*.pyo
-*.pyd
+*.py[cod]
+*$py.class
+*.so
 .Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
 
-# Virtual environments
-aaa1/
-venv/
-env/
-
-# Recordings and logs
+# Large files
+*.log
+*.db
+app.log
+compiler/exam_system.db
 compiler/recordings/
 compiler/audio_recordings/
 compiler/suspicious_audio/
 compiler/suspicious_video/
 compiler/snapshots.log
 exam_reports.log
+
+# Virtual environments
+aaa1/
+venv/
+env/
 
 # IDE
 .vscode/

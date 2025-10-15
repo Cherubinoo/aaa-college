@@ -1,0 +1,1980 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Take Exam - Exam System</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <!-- MediaPipe for Face Mesh -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+    <style>
+        body {
+            background: #f5f7fa;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+        }
+
+        .exam-container {
+            display: flex;
+            height: 100vh;
+        }
+
+        .sidebar {
+            width: 300px;
+            background: white;
+            border-right: 2px solid #e0e0e0;
+            padding: 20px;
+            overflow-y: auto;
+        }
+
+        .main-content {
+            flex: 1;
+            padding: 30px;
+            overflow-y: auto;
+        }
+
+        .timer-box {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 12px;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .timer {
+            font-size: 36px;
+            font-weight: bold;
+            font-family: 'Courier New', monospace;
+        }
+
+        .timer.warning {
+            color: #ff6b6b;
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        .monitoring-status {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+
+        .status-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 0;
+        }
+
+        .status-indicator {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-left: 10px;
+        }
+
+        .status-active { background: #28a745; }
+        .status-inactive { background: #dc3545; }
+
+        .question-palette {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+            margin-top: 20px;
+        }
+
+        .palette-btn {
+            padding: 10px;
+            border: 2px solid #e0e0e0;
+            background: white;
+            border-radius: 6px;
+            cursor: pointer;
+            text-align: center;
+            font-weight: bold;
+        }
+
+        .palette-btn.answered {
+            background: #28a745;
+            color: white;
+            border-color: #28a745;
+        }
+
+        .palette-btn.current {
+            background: #667eea;
+            color: white;
+            border-color: #667eea;
+        }
+
+        .palette-btn.unanswered {
+            background: white;
+            border-color: #ccc;
+        }
+
+        .question-card {
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        .question-text {
+            font-size: 18px;
+            font-weight: 500;
+            margin-bottom: 20px;
+            line-height: 1.6;
+        }
+
+        .option-item {
+            background: #f8f9fa;
+            padding: 15px 20px;
+            margin: 10px 0;
+            border-radius: 8px;
+            cursor: pointer;
+            border: 2px solid #e0e0e0;
+            transition: all 0.3s;
+        }
+
+        .option-item:hover {
+            background: #e9ecef;
+            border-color: #667eea;
+        }
+
+        .option-item.selected {
+            background: #667eea;
+            color: white;
+            border-color: #667eea;
+        }
+
+        .option-item input[type="radio"] {
+            margin-right: 10px;
+            transform: scale(1.3);
+        }
+
+        .navigation-btns {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 30px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+
+        .video-preview {
+            width: 100%;
+            max-width: 250px;
+            border-radius: 8px;
+            margin-top: 10px;
+        }
+
+        .warning-banner {
+            background: #ff6b6b;
+            color: white;
+            padding: 15px;
+            text-align: center;
+            font-weight: bold;
+            display: none;
+        }
+
+        .start-screen {
+            text-align: center;
+            padding: 50px;
+        }
+
+        .start-screen h2 {
+            margin-bottom: 20px;
+        }
+
+        .instructions {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 8px;
+            margin: 20px 0;
+            text-align: left;
+        }
+
+        #webcamPreview {
+            background: #000;
+            width: 100%;
+            max-width: 280px;
+            border-radius: 8px;
+            margin: 10px auto;
+        }
+        
+        /* Live Cheating Detection Alerts */
+        .cheating-alerts {
+            margin-top: 15px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        
+        .violation-alert {
+            padding: 10px;
+            margin-bottom: 8px;
+            border-radius: 6px;
+            font-size: 12px;
+            animation: slideIn 0.3s ease-out;
+            border-left: 4px solid;
+        }
+        
+        .violation-alert.high {
+            background: #ffe6e6;
+            border-left-color: #dc3545;
+            color: #721c24;
+        }
+        
+        .violation-alert.medium {
+            background: #fff3cd;
+            border-left-color: #ffc107;
+            color: #856404;
+        }
+        
+        .violation-alert.low {
+            background: #d1ecf1;
+            border-left-color: #17a2b8;
+            color: #0c5460;
+        }
+        
+        .violation-alert strong {
+            display: block;
+            font-size: 11px;
+            margin-bottom: 3px;
+        }
+        
+        .violation-alert .time {
+            font-size: 10px;
+            opacity: 0.7;
+        }
+        
+        @keyframes slideIn {
+            from {
+                transform: translateX(-20px);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+        
+        .risk-indicator {
+            padding: 8px 12px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: bold;
+            text-align: center;
+            margin: 10px 0;
+        }
+        
+        .risk-low {
+            background: #d4edda;
+            color: #155724;
+        }
+        
+        .risk-medium {
+            background: #fff3cd;
+            color: #856404;
+        }
+        
+        .risk-high {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        
+        .risk-critical {
+            background: #dc3545;
+            color: white;
+            animation: pulse 1.5s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0.7;
+            }
+        }
+        
+        .head-pose-indicator {
+            font-size: 10px;
+            background: #e9ecef;
+            padding: 5px;
+            border-radius: 4px;
+            margin: 5px 0;
+        }
+
+        .progress-bar-custom {
+            height: 8px;
+            background: #e0e0e0;
+            border-radius: 10px;
+            overflow: hidden;
+            margin: 10px 0;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+            transition: width 0.3s;
+        }
+    </style>
+</head>
+<body>
+    <div id="warningBanner" class="warning-banner">
+        <i class="fas fa-exclamation-triangle"></i> Warning: Suspicious activity detected! Your actions are being monitored.
+    </div>
+
+    <div class="exam-container">
+        <!-- Sidebar -->
+        <div class="sidebar">
+            <div class="timer-box">
+                <div style="font-size: 14px; margin-bottom: 10px;">TIME REMAINING</div>
+                <div id="timer" class="timer">00:00:00</div>
+            </div>
+
+            <div class="monitoring-status">
+                <h6 style="margin-bottom: 15px;"><i class="fas fa-shield-alt"></i> Monitoring Status</h6>
+                <div class="status-item">
+                    <span><i class="fas fa-video"></i> Video Recording</span>
+                    <div class="status-indicator status-inactive" id="videoStatus"></div>
+                </div>
+                <div class="status-item">
+                    <span><i class="fas fa-microphone"></i> Audio Recording</span>
+                    <div class="status-indicator status-inactive" id="audioStatus"></div>
+                </div>
+                <div class="status-item">
+                    <span><i class="fas fa-user-check"></i> Face Detection</span>
+                    <div class="status-indicator status-inactive" id="faceStatus"></div>
+                </div>
+                <!-- MediaPipe Processed Video Preview -->
+                <div style="position: relative; margin-top: 10px;">
+                    <canvas id="mediapipeCanvas" class="video-preview" style="transform: scaleX(-1);"></canvas>
+                    <video id="webcamPreview" class="video-preview" autoplay muted style="display: none;"></video>
+                    <div id="mediapipeStatus" style="position: absolute; top: 5px; left: 5px; background: rgba(0,255,0,0.8); color: white; padding: 3px 8px; border-radius: 4px; font-size: 10px; display: none;">
+                        <i class="fas fa-brain"></i> MediaPipe Active
+                    </div>
+                </div>
+                
+                <!-- Live Cheating Detection Alerts -->
+                <div class="head-pose-indicator" id="headPoseIndicator" style="display: none;">
+                    <div style="font-weight: bold; margin-bottom: 3px;">Head Pose:</div>
+                    <div>Yaw: <span id="headYaw">0</span>°</div>
+                    <div>Pitch: <span id="headPitch">0</span>°</div>
+                </div>
+                
+                <div class="risk-indicator risk-low" id="riskIndicator" style="display: none;">
+                    <i class="fas fa-shield-alt"></i> Risk: LOW
+                </div>
+                
+                <div id="violationCount" style="font-size: 11px; text-align: center; margin: 5px 0; color: #666; display: none;">
+                    Violations: <span id="totalViolations">0</span>
+                </div>
+                
+                <div class="cheating-alerts" id="cheatingAlerts"></div>
+            </div>
+
+            <div class="card">
+                <div class="card-body">
+                    <h6><i class="fas fa-chart-line"></i> Progress</h6>
+                    <div class="progress-bar-custom">
+                        <div id="progressBar" class="progress-fill" style="width: 0%"></div>
+                    </div>
+                    <p id="progressText" style="font-size: 12px; color: #666; margin-top: 5px;">0/0 Answered</p>
+                </div>
+            </div>
+
+            <div style="margin-top: 20px;">
+                <h6><i class="fas fa-th"></i> Question Palette</h6>
+                <div id="questionPalette" class="question-palette"></div>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="main-content">
+            <!-- Permission & Test Screen -->
+            <div id="permissionScreen" class="start-screen">
+                <h2>📹 Camera & Microphone Test</h2>
+                <div class="instructions">
+                    <h5><i class="fas fa-exclamation-circle"></i> Important</h5>
+                    <p>Before starting the exam, let's test your camera and microphone.</p>
+                    <ul style="text-align: left;">
+                        <li>Your camera must be ON throughout the exam</li>
+                        <li>Your microphone must be ON throughout the exam</li>
+                        <li>Ensure your face is clearly visible</li>
+                        <li>Make sure you're in a quiet, well-lit environment</li>
+                    </ul>
+                </div>
+                
+                <!-- Test Preview Area -->
+                <div class="card mt-4" style="max-width: 700px; margin: 20px auto;">
+                    <div class="card-body">
+                        <h6 class="mb-3">Live Preview:</h6>
+                        
+                        <!-- Video Preview -->
+                        <div style="position: relative; background: #000; border-radius: 8px; overflow: hidden; margin-bottom: 20px;">
+                            <video id="testVideoPreview" autoplay muted style="width: 100%; max-height: 400px; display: block;"></video>
+                            <div id="testVideoPlaceholder" style="width: 100%; height: 300px; display: flex; align-items: center; justify-content: center; background: #2c3e50; color: #fff;">
+                                <div style="text-align: center;">
+                                    <i class="fas fa-video-slash" style="font-size: 48px; margin-bottom: 10px;"></i>
+                                    <p>Camera not active</p>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Audio Level Indicator -->
+                        <div class="mb-3">
+                            <label><i class="fas fa-microphone"></i> Microphone Level:</label>
+                            <div style="background: #e0e0e0; height: 30px; border-radius: 15px; overflow: hidden; position: relative;">
+                                <div id="audioLevelBar" style="background: linear-gradient(90deg, #28a745, #ffc107, #dc3545); height: 100%; width: 0%; transition: width 0.1s;"></div>
+                                <span id="audioLevelText" style="position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-weight: bold; font-size: 12px;">0%</span>
+                            </div>
+                            <small class="text-muted">Speak to test your microphone</small>
+                        </div>
+                        
+                        <!-- Status Indicators -->
+                        <div class="mb-3">
+                            <div class="mb-2">
+                                <span id="cameraTestStatus">📷 Camera: <span class="text-warning">Not Tested</span></span>
+                            </div>
+                            <div class="mb-3">
+                                <span id="micTestStatus">🎤 Microphone: <span class="text-warning">Not Tested</span></span>
+                            </div>
+                        </div>
+                        
+                        <!-- Control Buttons -->
+                        <div style="display: flex; gap: 10px;">
+                            <button class="btn btn-primary flex-fill" onclick="startDeviceTest()" id="testBtn">
+                                <i class="fas fa-play"></i> Start Test
+                            </button>
+                            <button class="btn btn-success flex-fill" onclick="proceedToExam()" id="proceedBtn" disabled>
+                                <i class="fas fa-check"></i> Everything Works - Continue
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="permissionError" class="alert alert-danger mt-3" style="display: none; max-width: 700px; margin: 0 auto;">
+                    <strong>Error:</strong> <span id="permissionErrorText"></span>
+                </div>
+            </div>
+            
+            <!-- Start Screen -->
+            <div id="startScreen" class="start-screen" style="display: none;">
+                <h2 id="examTitle">Loading Exam...</h2>
+                <div class="instructions">
+                    <h5><i class="fas fa-info-circle"></i> Instructions</h5>
+                    <ul style="text-align: left;">
+                        <li>Your video and audio will be recorded throughout the exam</li>
+                        <li>Do not switch tabs or leave fullscreen mode</li>
+                        <li>Ensure your face is visible at all times</li>
+                        <li>Answer all questions before submitting</li>
+                        <li>Timer will auto-submit the exam when time is up</li>
+                    </ul>
+                </div>
+                <div id="examInfo" style="margin: 20px 0;"></div>
+                <button class="btn btn-primary btn-lg" onclick="startExam()" id="startExamBtn">
+                    <i class="fas fa-play"></i> Start Exam
+                </button>
+            </div>
+
+            <!-- Exam Screen -->
+            <div id="examScreen" style="display: none;">
+                <div class="question-card">
+                    <div style="display: flex; justify-content: between; margin-bottom: 20px;">
+                        <h5 id="questionNumber">Question 1</h5>
+                        <span id="questionType" class="badge bg-secondary"></span>
+                    </div>
+                    <div id="questionText" class="question-text"></div>
+                    <div id="optionsContainer"></div>
+                    <div id="answerContainer"></div>
+
+                    <div class="navigation-btns">
+                        <button class="btn btn-secondary" onclick="previousQuestion()" id="prevBtn">
+                            <i class="fas fa-arrow-left"></i> Previous
+                        </button>
+                        <button class="btn btn-warning" onclick="saveAnswer()">
+                            <i class="fas fa-save"></i> Save & Next
+                        </button>
+                        <button class="btn btn-primary" onclick="nextQuestion()" id="nextBtn">
+                            Next <i class="fas fa-arrow-right"></i>
+                        </button>
+                    </div>
+
+                    <div class="text-center mt-4">
+                        <button class="btn btn-success btn-lg" onclick="submitExam()">
+                            <i class="fas fa-check-circle"></i> Submit Exam
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Results Screen -->
+            <div id="resultsScreen" style="display: none; text-align: center; padding: 50px;">
+                <div class="alert alert-success">
+                    <h3><i class="fas fa-check-circle"></i> Exam Submitted Successfully!</h3>
+                    <p>Your answers have been recorded and are being evaluated.</p>
+                </div>
+                <div id="scoreDisplay"></div>
+                <a href="/candidate/dashboard" class="btn btn-primary mt-3">
+                    <i class="fas fa-home"></i> Back to Dashboard
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const examId = {{ exam_id | tojson | safe }};
+        let examData = null;
+        let currentQuestion = 0;
+        let answers = {};
+        let attemptId = null;
+        let sessionId = null;
+        let timeRemaining = 0;
+        let timerInterval = null;
+        let monitoringActive = false;
+        let tabSwitchCount = 0;
+        let mouseLeftCount = 0;
+        let fullscreenExitCount = 0;
+        let violations = [];
+        let mediaStream = null;
+        let permissionsGranted = false;
+        let audioContext = null;
+        let audioAnalyser = null;
+        let audioTestInterval = null;
+        let cameraTestPassed = false;
+        let micTestPassed = false;
+
+        // Start device test
+        async function startDeviceTest() {
+            const testBtn = document.getElementById('testBtn');
+            const permissionError = document.getElementById('permissionError');
+            const permissionErrorText = document.getElementById('permissionErrorText');
+            
+            testBtn.disabled = true;
+            testBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Testing...';
+            permissionError.style.display = 'none';
+            
+            try {
+                // Request both camera and microphone
+                mediaStream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { width: 640, height: 480 },
+                    audio: true 
+                });
+                
+                // Test camera
+                const videoPreview = document.getElementById('testVideoPreview');
+                const videoPlaceholder = document.getElementById('testVideoPlaceholder');
+                videoPreview.srcObject = mediaStream;
+                videoPlaceholder.style.display = 'none';
+                videoPreview.style.display = 'block';
+                
+                // Wait for video to start
+                await new Promise(resolve => {
+                    videoPreview.onloadedmetadata = () => {
+                        videoPreview.play();
+                        resolve();
+                    };
+                });
+                
+                cameraTestPassed = true;
+                document.getElementById('cameraTestStatus').innerHTML = 
+                    '📷 Camera: <span class="text-success">✓ Working</span>';
+                
+                // Test microphone with audio level detection
+                startAudioLevelMonitoring();
+                
+                testBtn.innerHTML = '<i class="fas fa-check"></i> Testing...';
+                testBtn.classList.remove('btn-primary');
+                testBtn.classList.add('btn-success');
+                
+                // Enable proceed button after both tests pass
+                setTimeout(() => {
+                    checkTestCompletion();
+                }, 2000);
+                
+            } catch (error) {
+                console.error('Device test error:', error);
+                
+                let errorMessage = 'Failed to access devices. ';
+                if (error.name === 'NotAllowedError') {
+                    errorMessage += 'Please allow camera and microphone access.';
+                } else if (error.name === 'NotFoundError') {
+                    errorMessage += 'No camera or microphone found.';
+                } else if (error.name === 'NotReadableError') {
+                    errorMessage += 'Device is in use by another application.';
+                } else {
+                    errorMessage += error.message;
+                }
+                
+                permissionErrorText.textContent = errorMessage;
+                permissionError.style.display = 'block';
+                
+                testBtn.disabled = false;
+                testBtn.innerHTML = '<i class="fas fa-redo"></i> Try Again';
+                testBtn.classList.remove('btn-success');
+                testBtn.classList.add('btn-primary');
+            }
+        }
+        
+        function startAudioLevelMonitoring() {
+            try {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                const audioSource = audioContext.createMediaStreamSource(mediaStream);
+                audioAnalyser = audioContext.createAnalyser();
+                audioAnalyser.fftSize = 256;
+                audioSource.connect(audioAnalyser);
+                
+                const bufferLength = audioAnalyser.frequencyBinCount;
+                const dataArray = new Uint8Array(bufferLength);
+                
+                audioTestInterval = setInterval(() => {
+                    audioAnalyser.getByteFrequencyData(dataArray);
+                    const average = dataArray.reduce((a, b) => a + b) / bufferLength;
+                    const percentage = Math.min(100, (average / 128) * 100);
+                    
+                    const levelBar = document.getElementById('audioLevelBar');
+                    const levelText = document.getElementById('audioLevelText');
+                    
+                    levelBar.style.width = percentage + '%';
+                    levelText.textContent = Math.round(percentage) + '%';
+                    
+                    // If audio detected, mark mic as working
+                    if (percentage > 5 && !micTestPassed) {
+                        micTestPassed = true;
+                        document.getElementById('micTestStatus').innerHTML = 
+                            '🎤 Microphone: <span class="text-success">✓ Working</span>';
+                        checkTestCompletion();
+                    }
+                }, 100);
+                
+            } catch (error) {
+                console.error('Audio monitoring error:', error);
+            }
+        }
+        
+        function checkTestCompletion() {
+            if (cameraTestPassed && micTestPassed) {
+                document.getElementById('proceedBtn').disabled = false;
+                permissionsGranted = true;
+            }
+        }
+        
+        function proceedToExam() {
+            // Stop audio monitoring
+            if (audioTestInterval) {
+                clearInterval(audioTestInterval);
+            }
+            if (audioContext) {
+                audioContext.close();
+            }
+            
+            // Keep media stream active for sidebar preview
+            const sidebarPreview = document.getElementById('webcamPreview');
+            if (sidebarPreview) {
+                sidebarPreview.srcObject = mediaStream;
+            }
+            
+            // Load exam
+            loadExam();
+        }
+
+        // Load exam data (called after permissions granted)
+        async function loadExam() {
+            try {
+                const response = await fetch(`/api/candidate/exam/${examId}`);
+                const data = await response.json();
+                
+                if (data.error) {
+                    alert('Error: ' + data.error);
+                    window.location.href = '/candidate/dashboard';
+                    return;
+                }
+                
+                examData = data.exam;
+                displayExamInfo();
+                
+                // Hide permission screen, show start screen
+                document.getElementById('permissionScreen').style.display = 'none';
+                document.getElementById('startScreen').style.display = 'block';
+                
+            } catch (error) {
+                console.error('Error loading exam:', error);
+                alert('Failed to load exam');
+            }
+        }
+
+        function displayExamInfo() {
+            document.getElementById('examTitle').textContent = examData.title;
+            
+            // Check if exam has questions
+            if (!examData.questions || examData.questions.length === 0) {
+                alert('⚠️ ERROR: This exam has no questions!\n\nPlease contact the administrator.');
+                window.location.href = '/candidate/dashboard';
+                return;
+            }
+            
+            document.getElementById('examInfo').innerHTML = `
+                <div class="row">
+                    <div class="col-md-4"><strong>Duration:</strong> ${examData.duration} minutes</div>
+                    <div class="col-md-4"><strong>Total Marks:</strong> ${examData.total_marks}</div>
+                    <div class="col-md-4"><strong>Questions:</strong> ${examData.questions.length}</div>
+                </div>
+            `;
+        }
+
+        async function startExam() {
+            try {
+                // VISIBLE DEBUG: Show we're starting
+                document.getElementById('startExamBtn').textContent = '⏳ Starting...';
+                document.getElementById('startExamBtn').disabled = true;
+                
+                // Start exam attempt
+                const response = await fetch(`/candidate/exam/${examId}/start`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'}
+                });
+                
+                // VISIBLE DEBUG: Show status
+                if (response.status !== 200) {
+                    alert(`❌ Server Error!\n\nHTTP Status: ${response.status}\n\nPlease contact admin.`);
+                    window.location.href = '/candidate/dashboard';
+                    return;
+                }
+                
+                const data = await response.json();
+                
+                // VISIBLE DEBUG: Check response
+                if (!data || typeof data !== 'object') {
+                    alert('❌ Invalid Response!\n\nReceived invalid data from server.\n\nResponse: ' + JSON.stringify(data));
+                    window.location.href = '/candidate/dashboard';
+                    return;
+                }
+                
+                // Check if exam already completed
+                if (data.already_completed || (data.error && data.error.includes('already completed'))) {
+                    alert('⚠️ EXAM ALREADY COMPLETED\n\n' + 
+                          'You have already submitted this exam. Re-attempts are not allowed.\n\n' +
+                          'Check your dashboard for exam results.');
+                    window.location.href = '/candidate/dashboard';
+                    return;
+                }
+                
+                if (!data.success) {
+                    alert('❌ Start Failed!\n\n' + (data.error || 'Unknown error') + '\n\nResponse: ' + JSON.stringify(data));
+                    window.location.href = '/candidate/dashboard';
+                    return;
+                }
+                
+                // VISIBLE DEBUG: Check IDs
+                if (!data.attempt_id || !data.session_id) {
+                    alert('❌ Missing Data!\n\nAttempt ID: ' + data.attempt_id + '\nSession ID: ' + data.session_id + '\n\nFull Response: ' + JSON.stringify(data));
+                    window.location.href = '/candidate/dashboard';
+                    return;
+                }
+                
+                attemptId = data.attempt_id;
+                sessionId = data.session_id;
+                
+                // VISIBLE DEBUG: Update button
+                document.getElementById('startExamBtn').textContent = '✅ Starting Monitoring...';
+                
+                // Start monitoring
+                await startMonitoring();
+                
+                // Start cheating detection monitoring
+                startCheatingDetectionMonitoring();
+                
+                // Initialize exam
+                timeRemaining = examData.duration * 60;
+                startTimer();
+                initializeQuestionPalette();
+                
+                // Show exam screen
+                document.getElementById('startScreen').style.display = 'none';
+                document.getElementById('examScreen').style.display = 'block';
+                
+                // Display first question
+                displayQuestion(0);
+                
+                // Request fullscreen
+                document.documentElement.requestFullscreen().catch(err => {
+                    console.log('Fullscreen failed:', err);
+                });
+                
+                // Start monitoring checks
+                startMonitoringCheck();
+                
+            } catch (error) {
+                alert('❌ JAVASCRIPT ERROR!\n\nError: ' + error.message + '\n\nStack: ' + error.stack);
+            }
+        }
+
+        async function startMonitoring() {
+            try {
+                // Start monitoring
+                const response = await fetch('/api/start_monitoring', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ session_id: sessionId })
+                });
+                
+                if (response.ok) {
+                    monitoringActive = true;
+                    document.getElementById('videoStatus').classList.add('status-active');
+                    document.getElementById('audioStatus').classList.add('status-active');
+                    document.getElementById('faceStatus').classList.add('status-active');
+                    
+                    // Start webcam preview
+                    startWebcam();
+                }
+            } catch (error) {
+                console.error('Error starting monitoring:', error);
+            }
+        }
+
+        let faceMesh = null;
+        let camera = null;
+        
+        async function startWebcam() {
+            try {
+                const videoElement = document.getElementById('webcamPreview');
+                const canvasElement = document.getElementById('mediapipeCanvas');
+                const canvasCtx = canvasElement.getContext('2d');
+                const mediapipeStatus = document.getElementById('mediapipeStatus');
+                
+                // Set canvas size
+                canvasElement.width = 250;
+                canvasElement.height = 187;
+                
+                // Initialize MediaPipe Face Mesh
+                faceMesh = new FaceMesh({locateFile: (file) => {
+                    return `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`;
+                }});
+                
+                faceMesh.setOptions({
+                    maxNumFaces: 1,
+                    refineLandmarks: true,
+                    minDetectionConfidence: 0.5,
+                    minTrackingConfidence: 0.5
+                });
+                
+                faceMesh.onResults((results) => {
+                    // Clear canvas
+                    canvasCtx.save();
+                    canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+                    
+                    // Draw the video frame
+                    canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+                    
+                    // CLIENT-SIDE CHEATING DETECTION
+                    analyzeFrameForCheating(results);
+                    
+                    // Draw face mesh if detected
+                    if (results.multiFaceLandmarks) {
+                        for (const landmarks of results.multiFaceLandmarks) {
+                            // Draw face mesh connections
+                            drawConnectors(canvasCtx, landmarks, FACEMESH_TESSELATION,
+                                          {color: '#00FF00', lineWidth: 0.5});
+                            drawConnectors(canvasCtx, landmarks, FACEMESH_RIGHT_EYE, 
+                                          {color: '#00FFFF', lineWidth: 1});
+                            drawConnectors(canvasCtx, landmarks, FACEMESH_LEFT_EYE, 
+                                          {color: '#00FFFF', lineWidth: 1});
+                            drawConnectors(canvasCtx, landmarks, FACEMESH_LIPS, 
+                                          {color: '#FF00FF', lineWidth: 1});
+                        }
+                        
+                        // Show MediaPipe active indicator
+                        mediapipeStatus.style.display = 'block';
+                        document.getElementById('faceStatus').classList.add('status-active');
+                    } else {
+                        mediapipeStatus.style.display = 'none';
+                        document.getElementById('faceStatus').classList.remove('status-active');
+                    }
+                    
+                    canvasCtx.restore();
+                });
+                
+                // Setup camera
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { width: 640, height: 480 }, 
+                    audio: true 
+                });
+                
+                videoElement.srcObject = stream;
+                await videoElement.play();
+                
+                // Use MediaPipe Camera class
+                camera = new Camera(videoElement, {
+                    onFrame: async () => {
+                        await faceMesh.send({image: videoElement});
+                    },
+                    width: 640,
+                    height: 480
+                });
+                
+                camera.start();
+                console.log('MediaPipe Face Mesh started successfully');
+                
+            } catch (error) {
+                console.error('Webcam/MediaPipe error:', error);
+                // Fallback to basic webcam if MediaPipe fails
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                    document.getElementById('webcamPreview').srcObject = stream;
+                    document.getElementById('webcamPreview').style.display = 'block';
+                    document.getElementById('mediapipeCanvas').style.display = 'none';
+                } catch (fallbackError) {
+                    console.error('Fallback webcam error:', fallbackError);
+                }
+            }
+        }
+
+        function startTimer() {
+            timerInterval = setInterval(() => {
+                timeRemaining--;
+                updateTimerDisplay();
+                
+                if (timeRemaining <= 300 && timeRemaining > 0) {
+                    document.getElementById('timer').classList.add('warning');
+                }
+                
+                if (timeRemaining <= 0) {
+                    clearInterval(timerInterval);
+                    autoSubmitExam();
+                }
+            }, 1000);
+        }
+
+        function updateTimerDisplay() {
+            const hours = Math.floor(timeRemaining / 3600);
+            const minutes = Math.floor((timeRemaining % 3600) / 60);
+            const seconds = timeRemaining % 60;
+            
+            document.getElementById('timer').textContent = 
+                `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+        }
+
+        function initializeQuestionPalette() {
+            const palette = document.getElementById('questionPalette');
+            palette.innerHTML = '';
+            
+            examData.questions.forEach((q, index) => {
+                const btn = document.createElement('div');
+                btn.className = 'palette-btn unanswered';
+                btn.textContent = index + 1;
+                btn.onclick = () => displayQuestion(index);
+                btn.id = `palette-${index}`;
+                palette.appendChild(btn);
+            });
+        }
+
+        function displayQuestion(index) {
+            currentQuestion = index;
+            const question = examData.questions[index];
+            
+            document.getElementById('questionNumber').textContent = `Question ${index + 1} of ${examData.questions.length}`;
+            document.getElementById('questionType').textContent = question.question_type.toUpperCase();
+            document.getElementById('questionText').textContent = question.question_text;
+            
+            // Update palette
+            document.querySelectorAll('.palette-btn').forEach(btn => btn.classList.remove('current'));
+            document.getElementById(`palette-${index}`).classList.add('current');
+            
+            // Display options based on question type
+            const optionsContainer = document.getElementById('optionsContainer');
+            const answerContainer = document.getElementById('answerContainer');
+            optionsContainer.innerHTML = '';
+            answerContainer.innerHTML = '';
+            
+            if (question.question_type === 'mcq') {
+                question.options.forEach((option, i) => {
+                    const letter = String.fromCharCode(65 + i);
+                    const div = document.createElement('div');
+                    div.className = 'option-item';
+                    div.onclick = () => selectOption(index, letter);
+                    div.id = `option-${letter}`;
+                    div.innerHTML = `
+                        <input type="radio" name="answer" value="${letter}" ${answers[question.id] === letter ? 'checked' : ''}>
+                        <strong>${letter})</strong> ${option}
+                    `;
+                    optionsContainer.appendChild(div);
+                    
+                    if (answers[question.id] === letter) {
+                        div.classList.add('selected');
+                    }
+                });
+            } else if (question.question_type === 'programming') {
+                // PYTHON CODE EDITOR
+                answerContainer.innerHTML = `
+                    <div class="code-editor-container" style="border: 1px solid #ddd; border-radius: 8px; padding: 15px; background: #f8f9fa;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                            <h5 style="margin: 0; color: #2c3e50;">🐍 Python Code Editor</h5>
+                            <div>
+                                <button class="btn btn-sm btn-success" onclick="runPythonCode()" style="margin-right: 5px;">
+                                    <i class="fas fa-play"></i> Run Code
+                                </button>
+                                <button class="btn btn-sm btn-primary" onclick="testPythonCode()">
+                                    <i class="fas fa-check"></i> Test Cases
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <textarea class="form-control" rows="15" 
+                                  id="codeAnswer" 
+                                  placeholder="# Write your Python code here\n\n"
+                                  style="font-family: 'Courier New', monospace; font-size: 14px; background: #fff;">${answers[question.id] || '# Write your Python code here\n\n'}</textarea>
+                        
+                        <div style="margin-top: 10px;">
+                            <label style="font-weight: bold; color: #34495e;">Input (if needed):</label>
+                            <input type="text" class="form-control" id="codeInput" placeholder="Enter test input...">
+                        </div>
+                        
+                        <div id="codeOutput" style="margin-top: 15px; padding: 10px; background: #1e1e1e; color: #d4d4d4; border-radius: 4px; font-family: 'Courier New', monospace; min-height: 100px; max-height: 300px; overflow-y: auto; display: none;">
+                            <div id="outputContent"></div>
+                        </div>
+                    </div>
+                `;
+            } else {
+                answerContainer.innerHTML = `
+                    <textarea class="form-control" rows="6" placeholder="Type your answer here..." 
+                              id="textAnswer">${answers[question.id] || ''}</textarea>
+                `;
+            }
+            
+            // Update navigation buttons
+            document.getElementById('prevBtn').disabled = index === 0;
+            document.getElementById('nextBtn').disabled = index === examData.questions.length - 1;
+            
+            updateProgress();
+        }
+
+        function selectOption(questionIndex, letter) {
+            const question = examData.questions[questionIndex];
+            answers[question.id] = letter;
+            
+            // Update UI
+            document.querySelectorAll('.option-item').forEach(opt => opt.classList.remove('selected'));
+            document.getElementById(`option-${letter}`).classList.add('selected');
+            document.querySelector(`input[value="${letter}"]`).checked = true;
+            
+            // Update palette
+            document.getElementById(`palette-${questionIndex}`).classList.add('answered');
+            document.getElementById(`palette-${questionIndex}`).classList.remove('unanswered');
+            
+            updateProgress();
+        }
+
+        async function saveAnswer() {
+            const question = examData.questions[currentQuestion];
+            let answer = null;
+            
+            if (question.question_type === 'mcq') {
+                const selected = document.querySelector('input[name="answer"]:checked');
+                answer = selected ? selected.value : null;
+            } else if (question.question_type === 'programming') {
+                answer = document.getElementById('codeAnswer')?.value;
+            } else {
+                answer = document.getElementById('textAnswer')?.value;
+            }
+            
+            if (answer) {
+                answers[question.id] = answer;
+                
+                // Submit to backend
+                try {
+                    await fetch('/api/candidate/submit_answer', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({
+                            attempt_id: attemptId,
+                            question_id: question.id,
+                            answer_text: answer,
+                            time_taken: 0
+                        })
+                    });
+                    
+                    document.getElementById(`palette-${currentQuestion}`).classList.add('answered');
+                    updateProgress();
+                } catch (error) {
+                    console.error('Error saving answer:', error);
+                }
+            }
+            
+            nextQuestion();
+        }
+
+        function nextQuestion() {
+            if (currentQuestion < examData.questions.length - 1) {
+                displayQuestion(currentQuestion + 1);
+            }
+        }
+
+        function previousQuestion() {
+            if (currentQuestion > 0) {
+                displayQuestion(currentQuestion - 1);
+            }
+        }
+
+        function updateProgress() {
+            const answered = Object.keys(answers).length;
+            const total = examData.questions.length;
+            const percentage = (answered / total) * 100;
+            
+            document.getElementById('progressBar').style.width = percentage + '%';
+            document.getElementById('progressText').textContent = `${answered}/${total} Answered`;
+        }
+
+        async function submitExam() {
+            if (!confirm('Are you sure you want to submit? You cannot change answers after submission.')) {
+                return;
+            }
+            
+            // Log all violations
+            console.log('📊 Total Violations:', violations);
+            console.log('📊 Tab Switches:', tabSwitchCount);
+            console.log('📊 Fullscreen Exits:', fullscreenExitCount);
+            
+            clearInterval(timerInterval);
+            clearInterval(monitoringCheckInterval);
+            
+            // Log violations (client-side detected)
+            console.log('📊 Total Client-Side Violations:', localViolations.length);
+            console.log('📊 Violations:', localViolations);
+            
+            try {
+                // Prepare violation summary
+                const violationSummary = {
+                    total_violations: localViolations.length,
+                    violation_breakdown: {
+                        no_face: localViolations.filter(v => v.type === 'no_face').length,
+                        multiple_faces: localViolations.filter(v => v.type === 'multiple_faces').length,
+                        looking_away: localViolations.filter(v => v.type === 'looking_away').length,
+                        looking_left: localViolations.filter(v => v.type === 'looking_left').length,
+                        looking_right: localViolations.filter(v => v.type === 'looking_right').length,
+                        tab_switches: tabSwitchCount,
+                        fullscreen_exits: fullscreenExitCount
+                    },
+                    detailed_violations: localViolations,
+                    frames_processed: framesProcessed
+                };
+                
+                const response = await fetch('/api/candidate/complete_exam', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        attempt_id: attemptId,
+                        session_id: sessionId,
+                        violation_log: JSON.stringify(violationSummary)
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    document.getElementById('examScreen').style.display = 'none';
+                    document.getElementById('resultsScreen').style.display = 'block';
+                    
+                    // Don't show scores immediately - show pending status
+                    document.getElementById('scoreDisplay').innerHTML = `
+                        <div class="card" style="max-width: 600px; margin: 20px auto;">
+                            <div class="card-body text-center">
+                                <div style="font-size: 48px; color: #f39c12; margin-bottom: 20px;">
+                                    <i class="fas fa-clock"></i>
+                                </div>
+                                <h4 style="color: #f39c12;">Results Pending</h4>
+                                <p class="text-muted mb-3">Your exam has been submitted successfully and is currently being evaluated.</p>
+                                <hr>
+                                <div class="alert alert-info">
+                                    <strong><i class="fas fa-info-circle"></i> What's Next?</strong>
+                                    <ul style="text-align: left; margin-top: 10px; margin-bottom: 0;">
+                                        <li>Your answers are being reviewed</li>
+                                        <li>Video and audio recordings are being analyzed</li>
+                                        <li>Results will be published by the administrator</li>
+                                        <li>You will receive an email when results are available</li>
+                                    </ul>
+                                </div>
+                                <p class="mt-3"><small class="text-muted">Exam ID: ${attemptId} | Submitted: ${new Date().toLocaleString()}</small></p>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    alert('Error submitting exam: ' + data.error);
+                }
+            } catch (error) {
+                console.error('Error submitting exam:', error);
+                alert('Failed to submit exam');
+            }
+        }
+
+        function autoSubmitExam() {
+            alert('Time is up! Your exam will be submitted automatically.');
+            submitExam();
+        }
+
+        // Load exam on page load
+        document.addEventListener('DOMContentLoaded', loadExam);
+
+        // ===========================================
+        // COMPREHENSIVE ANTI-CHEATING MEASURES
+        // ===========================================
+
+        // 1. Prevent right-click, copy, paste, cut
+        document.addEventListener('contextmenu', e => {
+            e.preventDefault();
+            showWarning('Right-click is disabled during exam!');
+        });
+        document.addEventListener('copy', e => {
+            e.preventDefault();
+            logViolation('copy_attempt');
+        });
+        document.addEventListener('paste', e => {
+            e.preventDefault();
+            logViolation('paste_attempt');
+        });
+        document.addEventListener('cut', e => {
+            e.preventDefault();
+            logViolation('cut_attempt');
+        });
+
+        // 2. Block keyboard shortcuts (F12, Ctrl+C, Ctrl+V, Ctrl+Shift+I, etc.)
+        document.addEventListener('keydown', e => {
+            // F12 (Developer Tools)
+            if (e.key === 'F12' || e.keyCode === 123) {
+                e.preventDefault();
+                showWarning('Developer tools are blocked!');
+                logViolation('devtools_attempt');
+                return false;
+            }
+            
+            // Ctrl+Shift+I or Cmd+Opt+I (Inspect)
+            if ((e.ctrlKey && e.shiftKey && e.key === 'I') || 
+                (e.metaKey && e.altKey && e.key === 'I')) {
+                e.preventDefault();
+                showWarning('Inspect element is blocked!');
+                logViolation('inspect_attempt');
+                return false;
+            }
+            
+            // Ctrl+Shift+J or Cmd+Opt+J (Console)
+            if ((e.ctrlKey && e.shiftKey && e.key === 'J') ||
+                (e.metaKey && e.altKey && e.key === 'J')) {
+                e.preventDefault();
+                showWarning('Console is blocked!');
+                logViolation('console_attempt');
+                return false;
+            }
+            
+            // Ctrl+U or Cmd+U (View Source)
+            if ((e.ctrlKey && e.key === 'u') || (e.metaKey && e.key === 'u')) {
+                e.preventDefault();
+                showWarning('View source is blocked!');
+                logViolation('viewsource_attempt');
+                return false;
+            }
+            
+            // Ctrl+S or Cmd+S (Save)
+            if ((e.ctrlKey && e.key === 's') || (e.metaKey && e.key === 's')) {
+                e.preventDefault();
+                logViolation('save_attempt');
+                return false;
+            }
+            
+            // Alt+Tab detection (limited)
+            if (e.altKey && e.key === 'Tab') {
+                logViolation('alt_tab_attempt');
+                showWarning('Tab switching detected!');
+            }
+        });
+        
+        // 3. Detect tab switching / window blur
+        let tabSwitchTimer;
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden && monitoringActive) {
+                tabSwitchCount++;
+                logViolation('tab_switch');
+                showWarning(`⚠️ Tab Switch Detected! Count: ${tabSwitchCount}`);
+                
+                // Show persistent warning
+                document.getElementById('warningBanner').style.display = 'block';
+                clearTimeout(tabSwitchTimer);
+                tabSwitchTimer = setTimeout(() => {
+                    document.getElementById('warningBanner').style.display = 'none';
+                }, 5000);
+                
+                // If too many switches, warn about auto-submit
+                if (tabSwitchCount >= 5) {
+                    alert('⚠️ FINAL WARNING: Too many tab switches detected! One more will auto-submit your exam!');
+                }
+                
+                if (tabSwitchCount >= 6) {
+                    alert('🚨 Excessive tab switching! Exam will be auto-submitted.');
+                    submitExam();
+                }
+            }
+        });
+
+        // 4. Detect window blur (switching to other apps)
+        window.addEventListener('blur', () => {
+            if (monitoringActive) {
+                logViolation('window_blur');
+                showWarning('Focus lost! Stay on this window.');
+            }
+        });
+
+        // 5. Mouse leave detection
+        document.addEventListener('mouseleave', () => {
+            if (monitoringActive) {
+                mouseLeftCount++;
+                if (mouseLeftCount % 10 === 0) { // Log every 10th time
+                    logViolation('mouse_left_screen');
+                }
+            }
+        });
+
+        // 6. Fullscreen enforcement
+        function enforceFullscreen() {
+            if (!document.fullscreenElement && monitoringActive) {
+                fullscreenExitCount++;
+                logViolation('fullscreen_exit');
+                showWarning(`⚠️ Please return to fullscreen! Attempts: ${fullscreenExitCount}`);
+                
+                // Auto re-enter fullscreen after 3 seconds
+                setTimeout(() => {
+                    if (!document.fullscreenElement && monitoringActive) {
+                        document.documentElement.requestFullscreen().catch(err => {
+                            console.error('Cannot re-enter fullscreen:', err);
+                        });
+                    }
+                }, 3000);
+                
+                // Too many exits
+                if (fullscreenExitCount >= 3) {
+                    alert('⚠️ WARNING: Multiple fullscreen exits detected! This is being logged.');
+                }
+            }
+        }
+
+        document.addEventListener('fullscreenchange', enforceFullscreen);
+
+        // 7. Prevent printing
+        window.addEventListener('beforeprint', (e) => {
+            e.preventDefault();
+            alert('Printing is not allowed during exam!');
+            logViolation('print_attempt');
+            return false;
+        });
+
+        // 8. Disable text selection in exam area
+        document.getElementById('examScreen')?.addEventListener('selectstart', (e) => {
+            if (e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'INPUT') {
+                e.preventDefault();
+            }
+        });
+
+        // Helper functions
+        function logViolation(type) {
+            const violation = {
+                type: type,
+                timestamp: new Date().toISOString(),
+                question: currentQuestion + 1
+            };
+            violations.push(violation);
+            console.warn('🚨 Violation logged:', violation);
+        }
+
+        function showWarning(message) {
+            const banner = document.getElementById('warningBanner');
+            banner.textContent = '🚨 ' + message;
+            banner.style.display = 'block';
+            setTimeout(() => {
+                banner.style.display = 'none';
+            }, 3000);
+        }
+
+        // 9. Periodic monitoring status check
+        let monitoringCheckInterval;
+        function startMonitoringCheck() {
+            monitoringCheckInterval = setInterval(async () => {
+                if (monitoringActive) {
+                    try {
+                        const response = await fetch('/api/monitoring_status');
+                        const status = await response.json();
+                        
+                        // Update status indicators
+                        document.getElementById('videoStatus').className = 
+                            'status-indicator ' + (status.video_monitoring ? 'status-active' : 'status-inactive');
+                        document.getElementById('audioStatus').className = 
+                            'status-indicator ' + (status.audio_monitoring ? 'status-active' : 'status-inactive');
+                    } catch (error) {
+                        console.error('Error checking monitoring status:', error);
+                    }
+                }
+            }, 5000); // Check every 5 seconds
+        }
+
+        // 10. Warn before page unload
+        window.addEventListener('beforeunload', (e) => {
+            if (monitoringActive && !document.getElementById('resultsScreen').style.display) {
+                e.preventDefault();
+                e.returnValue = 'Exam in progress! Are you sure you want to leave?';
+                return e.returnValue;
+            }
+        });
+        
+        // ===========================================
+        // REAL-TIME MEDIAPIPE CHEATING DETECTION UI
+        // ===========================================
+        
+        let lastViolationCount = 0;
+        let cheatingDetectionInterval = null;
+        let localViolations = [];
+        let noFaceFrames = 0;
+        let lookingAwayFrames = 0;
+        let lookingLeftFrames = 0;
+        let lookingRightFrames = 0;
+        let multipleFaceFrames = 0;
+        let framesProcessed = 0;
+        
+        // CLIENT-SIDE FRAME ANALYSIS
+        function analyzeFrameForCheating(results) {
+            framesProcessed++;
+            
+            const numFaces = results.multiFaceLandmarks ? results.multiFaceLandmarks.length : 0;
+            
+            // 1. NO FACE DETECTION
+            if (numFaces === 0) {
+                noFaceFrames++;
+                if (noFaceFrames > 90) { // ~3 seconds at 30fps
+                    addLocalViolation('no_face', 'high', 'No face detected for 3+ seconds');
+                    noFaceFrames = 0;
+                }
+            } else {
+                noFaceFrames = 0;
+            }
+            
+            // 2. MULTIPLE FACES
+            if (numFaces > 1) {
+                multipleFaceFrames++;
+                if (multipleFaceFrames > 60) { // ~2 seconds
+                    addLocalViolation('multiple_faces', 'high', `${numFaces} faces detected - possible external help`);
+                    multipleFaceFrames = 0;
+                }
+            } else {
+                multipleFaceFrames = 0;
+            }
+            
+            // 3. HEAD POSE ANALYSIS (Looking away)
+            if (numFaces >= 1 && results.multiFaceLandmarks) {
+                const landmarks = results.multiFaceLandmarks[0];
+                const headPose = calculateClientSideHeadPose(landmarks);
+                
+                // Update head pose display
+                document.getElementById('headYaw').textContent = headPose.yaw.toFixed(1);
+                document.getElementById('headPitch').textContent = headPose.pitch.toFixed(1);
+                
+                // 3A. LOOKING LEFT (Moderate Warning - 2 seconds)
+                if (headPose.yaw < -15) { // Looking left
+                    lookingLeftFrames++;
+                    lookingRightFrames = 0;
+                    lookingAwayFrames = 0;
+                    
+                    if (lookingLeftFrames > 60) { // ~2 seconds at 30fps
+                        addLocalViolation('looking_left', 'moderate', 
+                            `⚠️ Looking LEFT for 2+ seconds (yaw: ${headPose.yaw.toFixed(1)}°) - Possible secondary screen`);
+                        lookingLeftFrames = 0;
+                    }
+                }
+                // 3B. LOOKING RIGHT (Moderate Warning - 2 seconds)
+                else if (headPose.yaw > 15) { // Looking right
+                    lookingRightFrames++;
+                    lookingLeftFrames = 0;
+                    lookingAwayFrames = 0;
+                    
+                    if (lookingRightFrames > 60) { // ~2 seconds at 30fps
+                        addLocalViolation('looking_right', 'moderate', 
+                            `⚠️ Looking RIGHT for 2+ seconds (yaw: ${headPose.yaw.toFixed(1)}°) - Possible secondary screen`);
+                        lookingRightFrames = 0;
+                    }
+                }
+                // 3C. EXTREME ANGLES (Still track severe looking away)
+                else if (Math.abs(headPose.yaw) > 25 || Math.abs(headPose.pitch) > 20) {
+                    lookingAwayFrames++;
+                    lookingLeftFrames = 0;
+                    lookingRightFrames = 0;
+                    
+                    if (lookingAwayFrames > 150) { // ~5 seconds
+                        addLocalViolation('looking_away', 'medium', 
+                            `Head turned away severely (yaw: ${headPose.yaw.toFixed(1)}°, pitch: ${headPose.pitch.toFixed(1)}°)`);
+                        lookingAwayFrames = 0;
+                    }
+                }
+                // Reset counters if looking straight
+                else {
+                    lookingAwayFrames = 0;
+                    lookingLeftFrames = 0;
+                    lookingRightFrames = 0;
+                }
+            }
+            
+            // Update UI every 30 frames
+            if (framesProcessed % 30 === 0) {
+                updateLocalViolationUI();
+            }
+        }
+        
+        function calculateClientSideHeadPose(landmarks) {
+            // Simple head pose estimation from landmarks
+            // Nose tip
+            const nose = landmarks[1];
+            // Left eye
+            const leftEye = landmarks[33];
+            // Right eye  
+            const rightEye = landmarks[263];
+            
+            // Calculate yaw (horizontal rotation) - simplified
+            const eyeCenterX = (leftEye.x + rightEye.x) / 2;
+            const yaw = (eyeCenterX - 0.5) * 60; // Normalize to roughly ±30 degrees
+            
+            // Calculate pitch (vertical tilt) - simplified
+            const pitch = (nose.y - 0.5) * 40; // Normalize
+            
+            return { yaw, pitch, roll: 0 };
+        }
+        
+        function addLocalViolation(type, severity, description) {
+            const violation = {
+                type,
+                severity,
+                description,
+                timestamp: new Date().toISOString(),
+                confidence: 0.85
+            };
+            
+            localViolations.push(violation);
+            
+            // Keep only last 50 violations
+            if (localViolations.length > 50) {
+                localViolations.shift();
+            }
+            
+            // Immediate UI update
+            updateLocalViolationUI();
+        }
+        
+        function updateLocalViolationUI() {
+            // Update counts
+            const violationCounts = {
+                no_face: localViolations.filter(v => v.type === 'no_face').length,
+                multiple_faces: localViolations.filter(v => v.type === 'multiple_faces').length,
+                looking_away: localViolations.filter(v => v.type === 'looking_away').length,
+                looking_left: localViolations.filter(v => v.type === 'looking_left').length,
+                looking_right: localViolations.filter(v => v.type === 'looking_right').length
+            };
+            
+            const totalViolations = localViolations.length;
+            document.getElementById('totalViolations').textContent = totalViolations;
+            
+            // Calculate risk level
+            let riskLevel = 'low';
+            const highSeverity = localViolations.filter(v => v.severity === 'high').length;
+            
+            if (highSeverity >= 5 || totalViolations >= 15) {
+                riskLevel = 'critical';
+            } else if (highSeverity >= 3 || totalViolations >= 10) {
+                riskLevel = 'high';
+            } else if (totalViolations >= 5) {
+                riskLevel = 'medium';
+            }
+            
+            updateRiskIndicator(riskLevel);
+            
+            // Display recent violations
+            const recentViolations = localViolations.slice(-5).reverse();
+            displayViolations(recentViolations);
+        }
+        
+        function startCheatingDetectionMonitoring() {
+            // Show the UI elements
+            document.getElementById('riskIndicator').style.display = 'block';
+            document.getElementById('violationCount').style.display = 'block';
+            document.getElementById('headPoseIndicator').style.display = 'block';
+            
+            // Client-side detection runs automatically through MediaPipe onResults callback
+            // No need for API polling - everything happens in real-time on each frame
+        }
+        
+        function updateRiskIndicator(riskLevel) {
+            const indicator = document.getElementById('riskIndicator');
+            
+            // Remove all risk classes
+            indicator.className = 'risk-indicator';
+            
+            // Add appropriate class and update text
+            switch(riskLevel) {
+                case 'critical':
+                    indicator.classList.add('risk-critical');
+                    indicator.innerHTML = '<i class="fas fa-exclamation-triangle"></i> Risk: CRITICAL';
+                    break;
+                case 'high':
+                    indicator.classList.add('risk-high');
+                    indicator.innerHTML = '<i class="fas fa-exclamation-circle"></i> Risk: HIGH';
+                    break;
+                case 'medium':
+                    indicator.classList.add('risk-medium');
+                    indicator.innerHTML = '<i class="fas fa-exclamation"></i> Risk: MEDIUM';
+                    break;
+                default:
+                    indicator.classList.add('risk-low');
+                    indicator.innerHTML = '<i class="fas fa-shield-alt"></i> Risk: LOW';
+            }
+        }
+        
+        function displayViolations(violations) {
+            const alertsContainer = document.getElementById('cheatingAlerts');
+            
+            // Only add new violations (not already displayed)
+            violations.forEach(violation => {
+                const violationId = `violation_${violation.timestamp}`;
+                
+                if (!document.getElementById(violationId)) {
+                    const alertDiv = document.createElement('div');
+                    alertDiv.id = violationId;
+                    alertDiv.className = `violation-alert ${violation.severity}`;
+                    
+                    const typeIcon = getViolationIcon(violation.type);
+                    const time = new Date(violation.timestamp).toLocaleTimeString();
+                    
+                    alertDiv.innerHTML = `
+                        <strong>${typeIcon} ${violation.type.toUpperCase().replace('_', ' ')}</strong>
+                        <div>${violation.description}</div>
+                        <div class="time">${time}</div>
+                    `;
+                    
+                    // Add to top of container (newest first)
+                    alertsContainer.insertBefore(alertDiv, alertsContainer.firstChild);
+                    
+                    // Limit to 10 violations displayed
+                    while (alertsContainer.children.length > 10) {
+                        alertsContainer.removeChild(alertsContainer.lastChild);
+                    }
+                    
+                    // Auto-scroll if needed
+                    if (alertsContainer.children.length > 5) {
+                        alertsContainer.scrollTop = 0;
+                    }
+                }
+            });
+        }
+        
+        function getViolationIcon(type) {
+            const icons = {
+                'no_face': '👤',
+                'multiple_faces': '👥',
+                'looking_away': '👀',
+                'phone_usage': '📱',
+                'head_turned': '↔️',
+                'suspicious_hand_movement': '✋'
+            };
+            return icons[type] || '⚠️';
+        }
+        
+        // Removed problematic function wrappers - integrated directly into startExam and submitExam instead
+        
+        // ===========================================
+        // PYTHON CODE EXECUTION
+        // ===========================================
+        
+        async function runPythonCode() {
+            const codeAnswer = document.getElementById('codeAnswer');
+            const codeInput = document.getElementById('codeInput');
+            const codeOutput = document.getElementById('codeOutput');
+            const outputContent = document.getElementById('outputContent');
+            
+            if (!codeAnswer || !codeAnswer.value.trim()) {
+                alert('⚠️ Please write some code first!');
+                return;
+            }
+            
+            // Show loading
+            codeOutput.style.display = 'block';
+            outputContent.innerHTML = '<div style="color: #ffa500;">⏳ Running code...</div>';
+            
+            try {
+                const response = await fetch('/api/execute_python', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        code: codeAnswer.value,
+                        input: codeInput.value
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success && data.result) {
+                    const result = data.result;
+                    
+                    let outputHtml = '';
+                    
+                    // Execution info
+                    outputHtml += `<div style="color: #888; font-size: 12px; margin-bottom: 10px;">`;
+                    outputHtml += `⏱️ Execution time: ${(result.execution_time * 1000).toFixed(0)}ms | `;
+                    outputHtml += `Exit code: ${result.exit_code}`;
+                    outputHtml += `</div>`;
+                    
+                    // Success or error
+                    if (result.success) {
+                        outputHtml += `<div style="color: #4caf50; font-weight: bold; margin-bottom: 10px;">✅ Success!</div>`;
+                    } else {
+                        outputHtml += `<div style="color: #f44336; font-weight: bold; margin-bottom: 10px;">❌ Error</div>`;
+                    }
+                    
+                    // Output
+                    if (result.output) {
+                        outputHtml += `<div style="color: #e8e8e8; margin-bottom: 10px;"><strong>Output:</strong><pre style="margin: 5px 0; white-space: pre-wrap;">${escapeHtml(result.output)}</pre></div>`;
+                    }
+                    
+                    // Errors
+                    if (result.error) {
+                        outputHtml += `<div style="color: #ff6b6b;"><strong>Error:</strong><pre style="margin: 5px 0; white-space: pre-wrap;">${escapeHtml(result.error)}</pre></div>`;
+                    }
+                    
+                    outputContent.innerHTML = outputHtml;
+                } else {
+                    outputContent.innerHTML = `<div style="color: #f44336;">❌ ${data.error || 'Failed to execute code'}</div>`;
+                }
+                
+            } catch (error) {
+                outputContent.innerHTML = `<div style="color: #f44336;">❌ Error: ${error.message}</div>`;
+            }
+        }
+        
+        async function testPythonCode() {
+            const codeAnswer = document.getElementById('codeAnswer');
+            const question = examData.questions[currentQuestion];
+            
+            if (!codeAnswer || !codeAnswer.value.trim()) {
+                alert('⚠️ Please write some code first!');
+                return;
+            }
+            
+            // Parse test cases from question
+            let testCases = [];
+            try {
+                if (question.test_cases) {
+                    testCases = JSON.parse(question.test_cases);
+                } else if (question.correct_answer) {
+                    // Fallback - create simple test case from correct answer
+                    testCases = [{
+                        input: '',
+                        expected_output: question.correct_answer
+                    }];
+                }
+            } catch (e) {
+                alert('⚠️ No test cases available for this question');
+                return;
+            }
+            
+            if (testCases.length === 0) {
+                alert('⚠️ No test cases available for this question');
+                return;
+            }
+            
+            const codeOutput = document.getElementById('codeOutput');
+            const outputContent = document.getElementById('outputContent');
+            
+            // Show loading
+            codeOutput.style.display = 'block';
+            outputContent.innerHTML = '<div style="color: #ffa500;">⏳ Running test cases...</div>';
+            
+            try {
+                const response = await fetch('/api/test_python', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        code: codeAnswer.value,
+                        test_cases: testCases
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success && data.result) {
+                    const result = data.result;
+                    
+                    let outputHtml = '';
+                    
+                    // Summary
+                    if (result.success) {
+                        outputHtml += `<div style="color: #4caf50; font-weight: bold; font-size: 16px; margin-bottom: 15px;">`;
+                        outputHtml += `🎉 All Tests Passed! ${result.passed_tests}/${result.total_tests}`;
+                        outputHtml += `</div>`;
+                    } else {
+                        outputHtml += `<div style="color: #ff9800; font-weight: bold; font-size: 16px; margin-bottom: 15px;">`;
+                        outputHtml += `⚠️ Some Tests Failed: ${result.passed_tests}/${result.total_tests} passed`;
+                        outputHtml += `</div>`;
+                    }
+                    
+                    // Individual test results
+                    result.results.forEach((test, idx) => {
+                        const passIcon = test.passed ? '✅' : '❌';
+                        const color = test.passed ? '#4caf50' : '#f44336';
+                        
+                        outputHtml += `<div style="border: 1px solid ${color}; border-radius: 4px; padding: 10px; margin-bottom: 10px; background: rgba(255,255,255,0.05);">`;
+                        outputHtml += `<div style="color: ${color}; font-weight: bold; margin-bottom: 5px;">${passIcon} Test Case ${test.test_number}</div>`;
+                        
+                        if (test.input) {
+                            outputHtml += `<div style="color: #aaa; font-size: 12px;">Input: <code>${escapeHtml(test.input)}</code></div>`;
+                        }
+                        
+                        outputHtml += `<div style="color: #aaa; font-size: 12px;">Expected: <code>${escapeHtml(test.expected_output)}</code></div>`;
+                        outputHtml += `<div style="color: #aaa; font-size: 12px;">Got: <code>${escapeHtml(test.actual_output)}</code></div>`;
+                        
+                        if (test.error) {
+                            outputHtml += `<div style="color: #ff6b6b; font-size: 12px; margin-top: 5px;">Error: ${escapeHtml(test.error)}</div>`;
+                        }
+                        
+                        outputHtml += `</div>`;
+                    });
+                    
+                    outputContent.innerHTML = outputHtml;
+                } else {
+                    outputContent.innerHTML = `<div style="color: #f44336;">❌ ${data.error || 'Failed to test code'}</div>`;
+                }
+                
+            } catch (error) {
+                outputContent.innerHTML = `<div style="color: #f44336;">❌ Error: ${error.message}</div>`;
+            }
+        }
+        
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+    </script>
+    
+    <!-- Screenshot Monitoring System -->
+    <script src="{{ url_for('static', filename='screenshot_monitor.js') }}"></script>
+    <script>
+        // Initialize screenshot monitor when exam starts
+        let screenshotMonitor = null;
+        
+        async function initializeScreenshotMonitor() {
+            try {
+                const attemptId = '{{ attempt_id }}';
+                const examId = '{{ exam_id }}';
+                
+                if (!attemptId || !examId) {
+                    console.warn('⚠️ Missing attempt_id or exam_id for screenshot monitor');
+                    return;
+                }
+                
+                screenshotMonitor = new ScreenshotMonitor(attemptId, examId);
+                const initialized = await screenshotMonitor.initialize();
+                
+                if (initialized) {
+                    console.log('✅ Screenshot monitoring activated');
+                    
+                    // Show warning to candidate
+                    showNotification(
+                        '📸 Screenshot monitoring is active. Your actions are being recorded for security purposes.',
+                        'info',
+                        5000
+                    );
+                } else {
+                    console.error('❌ Failed to initialize screenshot monitoring');
+                }
+            } catch (error) {
+                console.error('Error initializing screenshot monitor:', error);
+            }
+        }
+        
+        // Initialize when page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            // Wait a bit for other systems to initialize
+            setTimeout(() => {
+                initializeScreenshotMonitor();
+            }, 2000);
+        });
+        
+        // Cleanup on page unload
+        window.addEventListener('beforeunload', function() {
+            if (screenshotMonitor) {
+                screenshotMonitor.stop();
+            }
+        });
+        
+        // Helper function to show notifications
+        function showNotification(message, type = 'info', duration = 3000) {
+            const notificationDiv = document.createElement('div');
+            notificationDiv.style.cssText = `
+                position: fixed;
+                top: 80px;
+                left: 50%;
+                transform: translateX(-50%);
+                background: ${type === 'error' ? '#f44336' : type === 'success' ? '#4caf50' : '#2196f3'};
+                color: white;
+                padding: 15px 30px;
+                border-radius: 8px;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+                z-index: 10000;
+                font-size: 14px;
+                max-width: 500px;
+                text-align: center;
+                animation: slideDown 0.3s ease-out;
+            `;
+            notificationDiv.textContent = message;
+            
+            document.body.appendChild(notificationDiv);
+            
+            setTimeout(() => {
+                notificationDiv.style.animation = 'slideUp 0.3s ease-in';
+                setTimeout(() => notificationDiv.remove(), 300);
+            }, duration);
+        }
+    </script>
+    
+    <!-- Additional CSS for animations -->
+    <style>
+        @keyframes slideDown {
+            from {
+                transform: translateX(-50%) translateY(-100px);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(-50%) translateY(0);
+                opacity: 1;
+            }
+        }
+        
+        @keyframes slideUp {
+            from {
+                transform: translateX(-50%) translateY(0);
+                opacity: 1;
+            }
+            to {
+                transform: translateX(-50%) translateY(-100px);
+                opacity: 0;
+            }
+        }
+    </style>
+</body>
+</html>

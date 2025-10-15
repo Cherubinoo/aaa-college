@@ -1,28 +1,127 @@
+# ============================================
 # Core Flask Framework
+# ============================================
 Flask>=2.3.0
 python-dotenv>=1.0.0
+Werkzeug>=2.3.0
 
+# ============================================
 # Video Processing
+# ============================================
 opencv-python>=4.8.0
 numpy>=1.21.0
 
+# ============================================
 # Audio Processing
+# ============================================
 pyaudio>=0.2.11
 scipy>=1.9.0
+librosa>=0.10.0
+soundfile>=0.12.0
 
+# ============================================
 # Analysis and Reporting
+# ============================================
 matplotlib>=3.6.0
 seaborn>=0.12.0
 pandas>=1.5.0
 
+# ============================================
 # AI Integration (Ollama)
+# ============================================
 requests>=2.28.0
 
+# ============================================
 # Utilities
+# ============================================
 Pillow>=9.3.0
 
-# Additional dependencies for enhanced features
-plotly>=5.0.0  # For 3D charts in admin dashboard
+# ============================================
+# Interactive Charts and Visualization
+# ============================================
+plotly>=5.0.0
+chart-studio>=1.1.0
+kaleido>=0.2.1
 
+# ============================================
 # Google MediaPipe for Face Mesh Detection
+# ============================================
 mediapipe>=0.10.0
+
+# ============================================
+# PDF Generation
+# ============================================
+reportlab>=4.0.0
+weasyprint>=60.0
+
+# ============================================
+# Database - SQLite and MySQL Support
+# ============================================
+sqlalchemy>=2.0.0
+mysql-connector-python>=8.2.0
+PyMySQL>=1.1.0
+
+# ============================================
+# Natural Language Processing (NLP)
+# ============================================
+spacy>=3.7.0
+nltk>=3.8.1
+# After installing spacy, run: python -m spacy download en_core_web_sm
+
+# ============================================
+# Email Support
+# ============================================
+# email libraries are part of Python standard library
+# but we need secure-smtplib for enhanced security
+secure-smtplib>=0.1.1
+
+# ============================================
+# Additional Utilities
+# ============================================
+python-dateutil>=2.8.0
+pytz>=2023.3
+uuid>=1.30
+
+# ============================================
+# INSTALLATION INSTRUCTIONS
+# ============================================
+# 1. Install all packages:
+#    pip install -r requirements.txt
+#
+# 2. Download spaCy English model:
+#    python -m spacy download en_core_web_sm
+#
+# 3. For MySQL (XAMPP) setup:
+#    - Install XAMPP from: https://www.apachefriends.org/
+#    - Start Apache and MySQL services
+#    - Run: python migrate_to_mysql.py
+#
+# 4. Verify installations:
+#    python -c "import flask, mysql.connector, spacy, nltk, cv2, mediapipe; print('✅ All packages installed')"
+#
+# ============================================
+# OPTIONAL PACKAGES (Development)
+# ============================================
+# pytest>=7.4.0              # For testing
+# black>=23.0.0              # Code formatter
+# flake8>=6.0.0              # Linter
+# ipython>=8.12.0            # Enhanced Python shell
+# jupyter>=1.0.0             # Jupyter notebooks
+
+# ============================================
+# SYSTEM REQUIREMENTS
+# ============================================
+# Python: 3.8 or higher
+# OS: Windows 10/11, Linux, macOS
+# RAM: Minimum 8GB (16GB recommended for NLP)
+# Disk Space: 2GB minimum
+# XAMPP: For MySQL database (optional if using SQLite)
+
+# ============================================
+# NOTES
+# ============================================
+# - Some packages (like pyaudio) may require system dependencies
+# - On Windows, you may need Visual C++ Build Tools for some packages
+# - On Linux, install: sudo apt-get install python3-dev portaudio19-dev
+# - For macOS, install: brew install portaudio
+# - weasyprint requires Cairo, Pango and GDK-PixBuf (see weasyprint docs)

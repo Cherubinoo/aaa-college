@@ -1,0 +1,330 @@
+========================================
+OLLAMA LLAMA3:LATEST - SETUP GUIDE
+========================================
+
+Date: October 16, 2025, 1:08 AM IST
+Model: llama3:latest ✅
+
+========================================
+CURRENT STATUS:
+========================================
+
+✅ System is ALREADY configured to use llama3:latest
+✅ Model defined in: compiler/ollama_integration.py (line 18)
+✅ All references use: self.model = "llama3:latest"
+
+No code changes needed!
+
+========================================
+SETUP OLLAMA (If Not Installed):
+========================================
+
+**Step 1: Install Ollama**
+Download from: https://ollama.ai/
+
+**Windows:**
+- Download Ollama installer
+- Run the installer
+- Ollama runs automatically
+
+**Linux/Mac:**
+```bash
+curl https://ollama.ai/install.sh | sh
+```
+
+**Step 2: Pull llama3:latest Model**
+```bash
+ollama pull llama3:latest
+```
+
+This downloads the model (about 4.7GB).
+First time takes a few minutes depending on your internet speed.
+
+**Step 3: Verify Ollama is Running**
+```bash
+ollama list
+```
+
+You should see:
+```
+NAME              SIZE    MODIFIED
+llama3:latest     4.7GB   X days ago
+```
+
+**Step 4: Test the Model**
+```bash
+ollama run llama3:latest
+```
+
+Type a test message. If it responds, it's working!
+Press Ctrl+D to exit.
+
+========================================
+VERIFY INTEGRATION WITH YOUR APP:
+========================================
+
+**Method 1: Check from Flask**
+
+1. Start Flask:
+```bash
+python app.py
+```
+
+2. Look for this log message:
+```
+Ollama connected successfully with llama3:latest
+```
+
+If you see this ✅ - It's working!
+
+If you see warnings ⚠️ - Ollama is not running or model not found.
+
+**Method 2: Test Script**
+
+Run the test:
+```bash
+python test_ollama_questions.py
+```
+
+**Method 3: Check Ollama Service**
+
+Open browser:
+```
+http://localhost:11434/api/tags
+```
+
+Should show JSON with llama3:latest in models list.
+
+========================================
+FEATURES USING LLAMA3:
+========================================
+
+Your system uses llama3:latest for:
+
+1. **AI Report Generation**
+   - Candidate performance analysis
+   - Exam insights
+   - Personalized feedback
+
+2. **Question Generation** (Optional)
+   - Auto-generate programming questions
+   - Create MCQs
+   - Generate test cases
+
+3. **Chatbot Enhancement** (Optional)
+   - Complex query answering
+   - Natural language understanding
+
+========================================
+CONFIGURATION:
+========================================
+
+**File:** `compiler/ollama_integration.py`
+
+**Current Settings:**
+```python
+class OllamaReportGenerator:
+    def __init__(self, ollama_url: str = "http://localhost:11434"):
+        self.ollama_url = ollama_url
+        self.model = "llama3:latest"  ✅ Already set!
+```
+
+**No changes needed!**
+
+========================================
+IF OLLAMA FAILS TO START:
+========================================
+
+**Windows:**
+1. Check if Ollama service is running:
+   - Task Manager → Services → Look for "Ollama"
+   - Or restart: `net stop ollama && net start ollama`
+
+**Linux/Mac:**
+1. Start Ollama server:
+```bash
+ollama serve
+```
+
+Keep this terminal open while using the app.
+
+**Check Port 11434:**
+```bash
+netstat -an | findstr 11434
+```
+
+Should show LISTENING on port 11434.
+
+========================================
+UPGRADING LLAMA3:
+========================================
+
+If you want to update to the absolute latest version:
+
+```bash
+# Pull the latest version
+ollama pull llama3:latest
+
+# Restart your Flask app
+python app.py
+```
+
+Ollama automatically downloads updates when you pull.
+
+========================================
+SWITCHING TO DIFFERENT MODEL:
+========================================
+
+If you want to use a different model (e.g., llama3.1, codellama):
+
+**Step 1: Edit ollama_integration.py**
+```python
+self.model = "llama3.1:latest"  # or "codellama:latest"
+```
+
+**Step 2: Pull the new model**
+```bash
+ollama pull llama3.1:latest
+```
+
+**Step 3: Restart Flask**
+```bash
+python app.py
+```
+
+========================================
+PERFORMANCE TIPS:
+========================================
+
+**For Faster Responses:**
+1. Use GPU if available (Ollama auto-detects)
+2. Reduce max_tokens in prompts
+3. Keep Ollama running continuously
+
+**Memory Usage:**
+- llama3:latest uses ~8GB RAM when loaded
+- Model stays in memory for faster responses
+- Unloads automatically after inactivity
+
+**Timeout Settings:**
+Current timeout: 120 seconds (2 minutes)
+
+If responses timeout, increase in ollama_integration.py:
+```python
+def generate_completion(self, prompt: str, max_tokens: int = 2000, timeout: int = 180):
+```
+
+========================================
+TESTING COMMANDS:
+========================================
+
+**1. Test Ollama Connection:**
+```bash
+curl http://localhost:11434/api/tags
+```
+
+**2. Test llama3:latest:**
+```bash
+ollama run llama3:latest "Hello, how are you?"
+```
+
+**3. Test from Python:**
+```python
+import requests
+response = requests.get("http://localhost:11434/api/tags")
+print(response.json())
+```
+
+**4. Test Full Integration:**
+```bash
+python setup_system.py
+```
+
+Look for:
+```
+✅ Ollama is connected and ready
+```
+
+========================================
+COMMON ERRORS & FIXES:
+========================================
+
+**Error: "Connection refused"**
+SOLUTION: Ollama is not running
+```bash
+ollama serve
+```
+
+**Error: "Model not found"**
+SOLUTION: Pull the model
+```bash
+ollama pull llama3:latest
+```
+
+**Error: "Timeout"**
+SOLUTION: Model is too slow or prompt too complex
+- Reduce max_tokens
+- Use shorter prompts
+- Check CPU/GPU usage
+
+**Error: "Out of memory"**
+SOLUTION: Model requires too much RAM
+- Close other applications
+- Use smaller model (llama3:8b)
+- Increase system RAM
+
+========================================
+MONITORING OLLAMA:
+========================================
+
+**Check what's running:**
+```bash
+ollama ps
+```
+
+Shows currently loaded models and memory usage.
+
+**Check logs:**
+
+Windows: Check Event Viewer → Applications
+Linux/Mac: `journalctl -u ollama`
+
+========================================
+SUMMARY:
+========================================
+
+✅ Your system is configured for llama3:latest
+✅ No code changes needed
+✅ Just ensure Ollama is installed and running
+✅ Pull llama3:latest if not already downloaded
+
+**Quick Setup:**
+```bash
+# 1. Install Ollama (if needed)
+# Download from https://ollama.ai/
+
+# 2. Pull model
+ollama pull llama3:latest
+
+# 3. Verify
+ollama list
+
+# 4. Start your app
+python app.py
+
+# Done! ✅
+```
+
+========================================
+HELP & RESOURCES:
+========================================
+
+Official Docs: https://ollama.ai/docs
+Model Library: https://ollama.ai/library
+GitHub: https://github.com/ollama/ollama
+
+========================================
+YOU'RE ALL SET! 🚀
+========================================
+
+Your exam system is ready to use llama3:latest for AI features!

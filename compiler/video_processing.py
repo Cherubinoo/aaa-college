@@ -1,6 +1,7 @@
 """
 Video Processing Module for Exam Monitoring
 Handles webcam capture, recording, and analysis during exams
+With MediaPipe Face Mesh Overlay
 """
 
 import cv2
@@ -16,8 +17,14 @@ from pathlib import Path
 # Configure logging
 logger = logging.getLogger(__name__)
 
-# OpenFace analyzers removed - using Google Face Mesh instead
-# Face Mesh detection is handled by face_mesh_detector.py
+# Import MediaPipe for face mesh overlay
+try:
+    import mediapipe as mp
+    MEDIAPIPE_AVAILABLE = True
+    logger.info("MediaPipe imported for face mesh overlay on videos")
+except ImportError:
+    MEDIAPIPE_AVAILABLE = False
+    logger.warning("MediaPipe not available - videos will not have face mesh overlay")
 
 class VideoProcessor:
     """Handles video capture and processing for exam monitoring"""
@@ -49,28 +56,72 @@ class VideoProcessor:
         os.makedirs(self.output_dir, exist_ok=True)
         
         # Video settings
-        self.fps = 15  # Frames per second
+        self.fps = 20  # Increased for smoother video
         self.frame_width = 640
         self.frame_height = 480
-        # Try multiple codecs for better compatibility
+        
+        # Use H264 codec for better compatibility and smaller file size
+        # Fallback to MJPG if H264 not available
         self.codec = None
-        for codec_str in ['mp4v', 'MJPG', 'XVID', 'DIVX']:
+        self.codec_name = None
+        
+        # Try codecs in order of preference for MP4
+        # mp4v works best for cross-platform MP4 compatibility
+        codec_options = [
+            ('mp4v', 'MP4V'),  # MPEG-4 Part 2 - best for MP4
+            ('avc1', 'H264'),  # H264 - best compression but needs library
+            ('X264', 'H264'),  # Alternative H264
+            ('MJPG', 'MJPG'),  # Motion JPEG fallback
+        ]
+        
+        for codec_str, name in codec_options:
             try:
-                self.codec = cv2.VideoWriter_fourcc(*codec_str)
-                logger.info(f"Using video codec: {codec_str}")
-                break
+                test_codec = cv2.VideoWriter_fourcc(*codec_str)
+                # Test if codec actually works
+                test_file = 'test_codec.mp4'
+                test_writer = cv2.VideoWriter(test_file, test_codec, self.fps, (self.frame_width, self.frame_height))
+                if test_writer.isOpened():
+                    test_writer.release()
+                    if os.path.exists(test_file):
+                        os.remove(test_file)
+                    self.codec = test_codec
+                    self.codec_name = name
+                    logger.info(f"✅ Using video codec: {name} ({codec_str})")
+                    break
             except Exception as e:
-                logger.warning(f"Codec {codec_str} not available: {e}")
+                logger.warning(f"Codec {codec_str} test failed: {e}")
         
         if self.codec is None:
-            # Fallback to uncompressed
-            self.codec = cv2.VideoWriter_fourcc(*'MJPG')
-            logger.warning("Using fallback MJPG codec")
+            # Ultimate fallback - use mp4v
+            self.codec = cv2.VideoWriter_fourcc(*'mp4v')
+            self.codec_name = 'MP4V'
+            logger.warning("⚠️ Using fallback MP4V codec")
         
         # Detection settings
         self.face_cascade = None
         self.eye_cascade = None
         self.load_cascades()
+        
+        # Initialize MediaPipe Face Mesh for overlay
+        self.face_mesh = None
+        self.mp_face_mesh = None
+        self.mp_drawing = None
+        self.mp_drawing_styles = None
+        if MEDIAPIPE_AVAILABLE:
+            try:
+                self.mp_face_mesh = mp.solutions.face_mesh
+                self.mp_drawing = mp.solutions.drawing_utils
+                self.mp_drawing_styles = mp.solutions.drawing_styles
+                self.face_mesh = self.mp_face_mesh.FaceMesh(
+                    max_num_faces=2,
+                    refine_landmarks=True,
+                    min_detection_confidence=0.5,
+                    min_tracking_confidence=0.5
+                )
+                logger.info("MediaPipe Face Mesh initialized for video overlay")
+            except Exception as e:
+                logger.warning(f"Could not initialize MediaPipe: {e}")
+                self.face_mesh = None
         
     def load_cascades(self):
         """Load OpenCV cascade classifiers for face and eye detection"""
@@ -172,9 +223,66 @@ class VideoProcessor:
         """Add a callback function to be called with detection data"""
         self.callbacks.append(callback)
     
+    def add_face_mesh_overlay(self, frame):
+        """Add MediaPipe face mesh overlay to frame"""
+        if not self.face_mesh:
+            return frame
+        
+        try:
+            # Convert BGR to RGB
+            rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            
+            # Process with MediaPipe
+            results = self.face_mesh.process(rgb_frame)
+            
+            # Draw face mesh if detected
+            if results.multi_face_landmarks:
+                for face_landmarks in results.multi_face_landmarks:
+                    # Draw mesh tessellation
+                    self.mp_drawing.draw_landmarks(
+                        image=frame,
+                        landmark_list=face_landmarks,
+                        connections=self.mp_face_mesh.FACEMESH_TESSELATION,
+                        landmark_drawing_spec=None,
+                        connection_drawing_spec=self.mp_drawing_styles.get_default_face_mesh_tesselation_style()
+                    )
+                    
+                    # Draw contours
+                    self.mp_drawing.draw_landmarks(
+                        image=frame,
+                        landmark_list=face_landmarks,
+                        connections=self.mp_face_mesh.FACEMESH_CONTOURS,
+                        landmark_drawing_spec=None,
+                        connection_drawing_spec=self.mp_drawing_styles.get_default_face_mesh_contours_style()
+                    )
+                
+                # Add face count
+                num_faces = len(results.multi_face_landmarks)
+                cv2.putText(frame, f'Faces: {num_faces}', (10, 30),
+                           cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+            else:
+                # No face warning
+                cv2.putText(frame, 'No Face Detected!', (10, 30),
+                           cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
+            
+            # Add timestamp
+            timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+            cv2.putText(frame, timestamp, (10, frame.shape[0] - 10),
+                       cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
+            
+            # Add recording indicator
+            cv2.circle(frame, (frame.shape[1] - 30, 30), 10, (0, 0, 255), -1)
+            cv2.putText(frame, 'REC', (frame.shape[1] - 70, 35),
+                       cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 2)
+            
+        except Exception as e:
+            logger.error(f"Error adding face mesh overlay: {e}")
+        
+        return frame
+    
     def _recording_loop(self):
         """Main recording loop that runs in a separate thread"""
-        logger.info("Video recording started")
+        logger.info("Video recording started with MediaPipe face mesh overlay")
         
         while self.is_recording and self.camera is not None:
             ret, frame = self.camera.read()
@@ -182,7 +290,10 @@ class VideoProcessor:
                 logger.warning("Failed to read frame from camera")
                 break
             
-            # Detect faces and eyes
+            # Add MediaPipe face mesh overlay to frame
+            frame = self.add_face_mesh_overlay(frame)
+            
+            # Detect faces and eyes (for callbacks)
             detection_data = self.detect_faces_and_eyes(frame)
             
             # Advanced analysis now handled by Google Face Mesh detector
@@ -195,7 +306,7 @@ class VideoProcessor:
                 except Exception as e:
                     logger.error(f"Error in callback: {e}")
             
-            # Write frame to video file
+            # Write frame with overlay to video file
             if self.video_writer is not None:
                 success = self.video_writer.write(frame)
                 if not success and self.frame_count % 100 == 0:  # Log every 100 frames to avoid spam
@@ -234,8 +345,10 @@ class VideoProcessor:
             if session_id is None:
                 session_id = datetime.now().strftime("%Y%m%d_%H%M%S")
             
-            # Use .mp4 extension for better compatibility
-            filename = f"exam_recording_{session_id}.mp4"
+            # Always use MP4 extension for better compatibility
+            extension = '.mp4'
+            suffix = '_mediapipe' if self.face_mesh else ''
+            filename = f"exam_recording_{session_id}{suffix}{extension}"
             filepath = os.path.join(self.output_dir, filename)
             
             # Ensure directory exists
@@ -254,21 +367,19 @@ class VideoProcessor:
             if self.video_writer is None or not self.video_writer.isOpened():
                 logger.error(f"Failed to initialize video writer for {filepath}")
                 logger.error(f"Codec: {self.codec}, FPS: {self.fps}, Resolution: {self.frame_width}x{self.frame_height}")
-                # Try fallback with uncompressed AVI
-                fallback_filepath = filepath.replace('.mp4', '.avi')
+                # Try fallback with mp4v codec (most compatible)
                 self.video_writer = cv2.VideoWriter(
-                    fallback_filepath,
-                    cv2.VideoWriter_fourcc(*'MJPG'),
+                    filepath,
+                    cv2.VideoWriter_fourcc(*'mp4v'),
                     self.fps,
                     (self.frame_width, self.frame_height)
                 )
                 if self.video_writer is None or not self.video_writer.isOpened():
-                    logger.error("Failed to initialize video writer even with fallback")
+                    logger.error("Failed to initialize video writer even with mp4v fallback")
                     return False
                 else:
-                    filepath = fallback_filepath
                     self._current_filepath = filepath
-                    logger.warning(f"Using fallback AVI format: {filepath}")
+                    logger.warning(f"Using mp4v codec fallback: {filepath}")
             
             # Start recording
             self.is_recording = True
