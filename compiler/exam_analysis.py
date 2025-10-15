@@ -16,10 +16,8 @@ from email import encoders
 from dotenv import load_dotenv
 from pathlib import Path
 
-try:
-    from mediapipe_analyzer import analyze_video_with_mediapipe
-except ImportError:
-    analyze_video_with_mediapipe = None
+# Video analysis now handled by Google Face Mesh detector
+# See face_mesh_detector.py for head movement analysis
 
 # Load environment variables
 load_dotenv()
@@ -47,73 +45,133 @@ if not all([SMTP_CONFIG["sender_email"], SMTP_CONFIG["sender_password"], SMTP_CO
 class ExamAnalyzer:
     """Handles exam performance analysis using Ollama"""
     
-    def __init__(self, ollama_url=OLLAMA_BASE_URL, model=OLLAMA_MODEL):
-        self.ollama_url = ollama_url
-        self.model = model
+    def __init__(self):
+        # Use the working OllamaReportGenerator
+        # Try multiple import strategies for ollama_generator
+        self.ollama_generator = None
+        self.ollama_available = False
+        
+        # Strategy 1: Relative import
+        try:
+            from .ollama_integration import ollama_generator
+            self.ollama_generator = ollama_generator
+            self.ollama_available = ollama_generator is not None
+            logger.info("Successfully imported ollama_generator (relative import)")
+        except ImportError:
+            pass
+        
+        # Strategy 2: Direct import from same directory
+        if not self.ollama_available:
+            try:
+                import sys
+                import os
+                current_dir = os.path.dirname(__file__)
+                if current_dir not in sys.path:
+                    sys.path.insert(0, current_dir)
+                from ollama_integration import ollama_generator
+                self.ollama_generator = ollama_generator
+                self.ollama_available = ollama_generator is not None
+                logger.info("Successfully imported ollama_generator (direct import)")
+            except ImportError:
+                pass
+        
+        # Strategy 3: Import from compiler module
+        if not self.ollama_available:
+            try:
+                from compiler.ollama_integration import ollama_generator
+                self.ollama_generator = ollama_generator
+                self.ollama_available = ollama_generator is not None
+                logger.info("Successfully imported ollama_generator (compiler module)")
+            except ImportError:
+                pass
+        
+        if not self.ollama_available:
+            logger.error("Could not import ollama_generator with any strategy")
+            self.ollama_generator = None
     
     def analyze_performance(self, exam_data):
         """Use Ollama to analyze exam performance and generate insights"""
+        if not self.ollama_available or not self.ollama_generator:
+            return "AI analysis service not available - Ollama not configured"
+        
         try:
-            # Prepare the prompt for Ollama
+            # Prepare the prompt for analysis
             prompt = f"""
-            Analyze the following exam performance data and provide insights:
+Analyze the following exam performance data and provide professional insights:
+
+EXAM PERFORMANCE DATA:
+- Total Problems: {exam_data.get('total_problems', 0)}
+- Completed Problems: {exam_data.get('completed_problems', 0)}
+- Completion Rate: {(exam_data.get('completed_problems', 0) / max(exam_data.get('total_problems', 1), 1)) * 100:.1f}%
+- Time Taken: {exam_data.get('time_taken', 0)} minutes
+- Warnings Issued: {exam_data.get('warnings', 0)}
+- Snapshots Captured: {exam_data.get('snapshots_taken', 0)}
+- Code Complexity: {exam_data.get('avg_complexity', 'N/A')}
+- Test Results: {exam_data.get('test_results', {})}
+- Tab Switches: {exam_data.get('tab_switches', 0)}
+- Copy/Paste Violations: {exam_data.get('copy_paste_violations', 0)}
+
+BEHAVIORAL ANALYSIS:
+- Refresh Attempts: {exam_data.get('refresh_attempts', 0)}
+- Suspicious Activities: {exam_data.get('suspicious_activities', 0)}
+
+Please provide a comprehensive analysis including:
+
+1. PERFORMANCE ASSESSMENT
+   - Overall performance evaluation
+   - Completion rate analysis
+   - Time management assessment
+
+2. BEHAVIORAL PATTERNS
+   - Analysis of monitoring data
+   - Risk assessment based on behavior
+   - Academic integrity evaluation
+
+3. STRENGTHS IDENTIFIED
+   - Areas of good performance
+   - Positive behavioral indicators
+
+4. AREAS FOR IMPROVEMENT
+   - Skills needing development
+   - Time management suggestions
+   - Study recommendations
+
+5. RECOMMENDATIONS
+   - Specific action items for improvement
+   - Future exam preparation advice
+   - Learning resources suggestions
+
+Keep the response professional, constructive, and actionable. Format with clear sections and bullet points.
+"""
             
-            Exam Data:
-            - Total Problems: {exam_data.get('total_problems', 0)}
-            - Completed Problems: {exam_data.get('completed_problems', 0)}
-            - Time Taken: {exam_data.get('time_taken', 0)} minutes
-            - Warnings: {exam_data.get('warnings', 0)}
-            - Snapshots Taken: {exam_data.get('snapshots_taken', 0)}
-            - Code Complexity: {exam_data.get('avg_complexity', 'N/A')}
-            - Test Results: {exam_data.get('test_results', {})}
+            # Use the working Ollama generator
+            analysis = self.ollama_generator.generate_completion(prompt, max_tokens=1500)
             
-            Please provide:
-            1. Overall performance assessment
-            2. Strengths and areas for improvement
-            3. Recommendations for future practice
-            4. Risk assessment based on behavior patterns
-            
-            Keep the response concise and professional.
-            """
-            
-            # Call Ollama API
-            response = requests.post(
-                f"{self.ollama_url}/api/generate",
-                json={
-                    "model": self.model,
-                    "prompt": prompt,
-                    "stream": False
-                },
-                timeout=30
-            )
-            
-            if response.status_code == 200:
-                result = response.json()
-                return result.get('response', 'Analysis unavailable')
+            if analysis and "Error" not in analysis:
+                return analysis
             else:
-                logger.error(f"Ollama API error: {response.status_code}")
-                return "Performance analysis temporarily unavailable"
+                return "AI analysis completed but response was unclear - please review exam data manually"
                 
-        except requests.exceptions.RequestException as e:
-            logger.error(f"Ollama connection error: {e}")
-            return "Performance analysis service unavailable"
         except Exception as e:
             logger.error(f"Ollama analysis error: {e}")
-            return "Error in performance analysis"
+            return f"AI analysis encountered an error: {str(e)}"
     
     def test_connection(self):
-        """Test Ollama connection and return available models"""
+        """Test Ollama connection using the generator"""
+        if not self.ollama_available or not self.ollama_generator:
+            return {'success': False, 'message': 'Ollama generator not available'}
+        
         try:
-            response = requests.get(f"{self.ollama_url}/api/tags", timeout=5)
-            if response.status_code == 200:
-                models = response.json().get('models', [])
+            # Test the connection using the generator
+            connection_ok = self.ollama_generator.check_ollama_connection()
+            if connection_ok:
                 return {
                     'success': True,
-                    'message': 'Ollama connection successful',
-                    'available_models': [m.get('name', 'Unknown') for m in models]
+                    'message': 'Ollama connection successful via generator',
+                    'model': self.ollama_generator.model
                 }
             else:
-                return {'success': False, 'message': 'Ollama connection failed'}
+                return {'success': False, 'message': 'Ollama generator connection failed'}
         except Exception as e:
             return {'success': False, 'message': f'Ollama connection error: {str(e)}'}
 
@@ -123,7 +181,7 @@ class EmailReporter:
     def __init__(self, smtp_config=SMTP_CONFIG):
         self.smtp_config = smtp_config
     
-    def send_performance_report(self, exam_data, analysis, recipient_email=None):
+    def send_performance_report(self, exam_data, analysis, face_mesh_analysis=None, recipient_email=None):
         """Send performance report via email"""
         try:
             if not recipient_email:
@@ -160,8 +218,8 @@ class EmailReporter:
             - Copy/Paste Violations: {exam_data.get('copy_paste_violations', 0)}
             - Refresh Attempts: {exam_data.get('refresh_attempts', 0)}
             
-            MEDIAPIPE VIDEO ANALYSIS:
-            {self._format_mediapipe_analysis(exam_data.get('mediapipe_analysis', {}))}
+            FACE MESH ANALYSIS:
+            {self._format_face_mesh_analysis(face_mesh_analysis or {})}
             
             This report was generated automatically by the exam monitoring system.
             """
@@ -183,32 +241,26 @@ class EmailReporter:
             logger.error(f"Error sending email: {e}")
             return False
     
-    def _format_mediapipe_analysis(self, mediapipe_data):
-        """Format MediaPipe analysis for email report"""
-        if not mediapipe_data or mediapipe_data.get('error'):
-            return "- MediaPipe analysis not available or failed"
+    def _format_face_mesh_analysis(self, face_mesh_data):
+        """Format Face Mesh analysis for email report"""
+        if not face_mesh_data:
+            return "- Face Mesh analysis not available or failed"
         
-        analysis_summary = mediapipe_data.get('analysis_summary', {})
-        event_breakdown = mediapipe_data.get('event_breakdown', {})
-        recommendations = mediapipe_data.get('recommendations', [])
+        # Handle the new format from our updated analysis
+        analysis_summary = face_mesh_data.get('analysis_summary', 'No analysis available')
+        total_detections = face_mesh_data.get('total_detections', 0)
+        suspicious_events = face_mesh_data.get('suspicious_events', 0)
+        event_breakdown = face_mesh_data.get('event_breakdown', {})
         
-        formatted = f"""
-            - Frames Analyzed: {analysis_summary.get('total_frames_analyzed', 0)}
-            - Suspicious Events: {analysis_summary.get('total_suspicious_events', 0)}
-            - Face Detection Rate: {analysis_summary.get('face_detection_rate', 0):.2%}
-            - Average Cheat Score: {analysis_summary.get('average_cheat_score', 0):.3f}
-            - Risk Level: {analysis_summary.get('risk_level', 'UNKNOWN')}
-            
-            Event Breakdown:"""
+        formatted = f"""- Analysis Summary: {analysis_summary}
+            - Total Detections: {total_detections}
+            - Suspicious Events: {suspicious_events}"""
         
-        for event, count in event_breakdown.items():
-            event_name = event.replace('_', ' ').title()
-            formatted += f"\n            - {event_name}: {count}"
-        
-        if recommendations:
-            formatted += "\n            \n            Recommendations:"
-            for rec in recommendations:
-                formatted += f"\n            - {rec}"
+        if event_breakdown:
+            formatted += "\n            - Event Breakdown:"
+            for event, count in event_breakdown.items():
+                event_name = event.replace('_', ' ').title()
+                formatted += f"\n              • {event_name}: {count}"
         
         return formatted
     
@@ -309,47 +361,67 @@ def send_exam_report(exam_data, analysis, recipient_email=None):
     return reporter.send_performance_report(exam_data, analysis, recipient_email)
 
 def collect_and_analyze_exam(session_data=None, frontend_data=None):
-    """Complete exam analysis workflow with MediaPipe video analysis"""
+    """Complete exam analysis workflow with Google Face Mesh analysis"""
     # Collect data
     exam_data = ExamDataCollector.collect_exam_data(session_data)
     
-    # Update with frontend data if provided
+    # Add frontend data if provided
     if frontend_data:
         exam_data.update(frontend_data)
     
-    # Add MediaPipe video analysis if video file exists
-    mediapipe_analysis = None
-    if exam_data.get('video_file') and analyze_video_with_mediapipe:
-        video_path = exam_data['video_file']
-        if os.path.exists(video_path):
-            logger.info(f"Starting MediaPipe analysis of video: {video_path}")
-            try:
-                mediapipe_analysis = analyze_video_with_mediapipe(video_path)
-                exam_data['mediapipe_analysis'] = mediapipe_analysis
-                logger.info("MediaPipe analysis completed successfully")
-            except Exception as e:
-                logger.error(f"MediaPipe analysis failed: {e}")
-                exam_data['mediapipe_analysis'] = {'error': str(e)}
-        else:
-            logger.warning(f"Video file not found: {video_path}")
-    else:
-        logger.info("MediaPipe analysis skipped - no video file or MediaPipe not available")
+    # Collect Face Mesh analysis data
+    face_mesh_analysis = None
+    face_mesh_detector = None
     
-    # Analyze performance (now includes MediaPipe data)
+    # Try multiple import strategies for face_mesh_detector
+    try:
+        from .face_mesh_detector import face_mesh_detector
+    except ImportError:
+        try:
+            from face_mesh_detector import face_mesh_detector
+        except ImportError:
+            try:
+                from compiler.face_mesh_detector import face_mesh_detector
+            except ImportError:
+                logger.warning("Could not import face_mesh_detector")
+                face_mesh_detector = None
+    
+    try:
+        if face_mesh_detector and hasattr(face_mesh_detector, 'get_analysis_summary'):
+            face_mesh_summary = face_mesh_detector.get_analysis_summary()
+            if face_mesh_summary and face_mesh_summary.get('suspicious_events', 0) > 0:
+                face_mesh_analysis = {
+                    'total_detections': face_mesh_summary.get('total_analyses', 0),
+                    'suspicious_events': face_mesh_summary.get('suspicious_events', 0),
+                    'event_breakdown': face_mesh_summary.get('event_breakdown', {}),
+                    'analysis_summary': 'Head movement monitoring active - extreme turns detected' if face_mesh_summary.get('suspicious_events', 0) > 0 else 'Head movement monitoring active - no violations detected'
+                }
+            else:
+                face_mesh_analysis = {
+                    'analysis_summary': 'Face Mesh monitoring completed - no suspicious head movements detected',
+                    'total_detections': face_mesh_summary.get('total_analyses', 0) if face_mesh_summary else 0,
+                    'suspicious_events': 0
+                }
+        else:
+            face_mesh_analysis = {'analysis_summary': 'Face Mesh analysis not available - detector not active'}
+    except Exception as e:
+        logger.error(f"Error collecting Face Mesh data: {e}")
+        face_mesh_analysis = {'analysis_summary': 'Face Mesh analysis failed - system error'}
+    
+    # Analyze performance with AI
     analyzer = ExamAnalyzer()
     analysis = analyzer.analyze_performance(exam_data)
     
-    # Send report (now includes MediaPipe analysis)
+    # Send report
     reporter = EmailReporter()
-    email_sent = reporter.send_performance_report(exam_data, analysis)
+    email_sent = reporter.send_performance_report(exam_data, analysis, face_mesh_analysis)
     
-    # Save to file
-    ExamDataCollector.save_report_to_file(exam_data, analysis, email_sent)
+    logger.info("Exam analysis and reporting completed")
     
     return {
         'exam_data': exam_data,
         'analysis': analysis,
-        'mediapipe_analysis': mediapipe_analysis,
+        'face_mesh_analysis': face_mesh_analysis,
         'email_sent': email_sent
     }
 

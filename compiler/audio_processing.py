@@ -47,8 +47,8 @@ class AudioProcessor:
         self.channels = 1  # Mono
         self.rate = 44100  # Sample rate
         self.record_seconds = 0
-        # Default 5-minute recording duration for exam sessions (testing)
-        self.default_exam_duration = 300  # 5 minutes in seconds
+        # Default exam duration - record throughout entire exam (no time limit)
+        self.default_exam_duration = 0  # 0 = continuous recording until stopped
         
         # Detection settings
         self.silence_threshold = 500  # Amplitude threshold for silence detection
@@ -253,7 +253,7 @@ class AudioProcessor:
             if not self.initialize_microphone():
                 return False
             
-            # Set recording parameters - use 5 minutes if no duration specified
+            # Set recording parameters - continuous recording if no duration specified
             self.record_seconds = duration if duration > 0 else self.default_exam_duration
             self.audio_data = []
             self.is_recording = True
@@ -295,11 +295,15 @@ class AudioProcessor:
             if self.audio_data:
                 filepath = self._save_audio_file(session_id)
                 
-                # Clean up temporary auto-save files
-                self._cleanup_temp_files(session_id)
-                
-                logger.info(f"Audio recording saved to: {filepath}")
-                return filepath
+                if filepath:
+                    # Clean up temporary auto-save files
+                    self._cleanup_temp_files(session_id)
+                    
+                    logger.info(f"Audio recording successfully saved to: {filepath}")
+                    return filepath
+                else:
+                    logger.error("Failed to save audio recording")
+                    return None
             else:
                 logger.warning("No audio data to save")
                 return None
@@ -318,12 +322,24 @@ class AudioProcessor:
             filename = f"exam_audio_{session_id}.wav"
             filepath = os.path.join(self.output_dir, filename)
             
+            # Log the intended save path
+            logger.info(f"Audio will be saved to: {filepath}")
+            
             # Save as WAV file
             with wave.open(filepath, 'wb') as wf:
                 wf.setnchannels(self.channels)
                 wf.setsampwidth(self.audio.get_sample_size(self.format))
                 wf.setframerate(self.rate)
                 wf.writeframes(b''.join(self.audio_data))
+            
+            # Verify file was created and has content
+            if os.path.exists(filepath):
+                file_size = os.path.getsize(filepath)
+                logger.info(f"Audio file saved successfully: {filepath} (Size: {file_size/1024:.2f} KB)")
+                if file_size == 0:
+                    logger.error("Warning: Audio file is empty!")
+            else:
+                logger.error(f"Audio file was not created: {filepath}")
             
             return filepath
             
@@ -443,13 +459,13 @@ class AudioProcessor:
 audio_processor = AudioProcessor()
 
 def initialize_audio_monitoring(session_id: str = None) -> bool:
-    """Initialize audio monitoring for an exam session (5 minutes)"""
+    """Initialize audio monitoring for an exam session (continuous recording)"""
     try:
-        # Start recording for 5 minutes (300 seconds)
-        if not audio_processor.start_recording(session_id, duration=300):
+        # Start continuous recording (duration=0 means record until stopped)
+        if not audio_processor.start_recording(session_id, duration=0):
             return False
         
-        logger.info(f"Audio monitoring initialized for session: {session_id} (5 minutes)")
+        logger.info(f"Audio monitoring initialized for session: {session_id} (continuous recording)")
         return True
         
     except Exception as e:

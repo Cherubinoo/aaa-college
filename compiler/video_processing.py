@@ -16,19 +16,8 @@ from pathlib import Path
 # Configure logging
 logger = logging.getLogger(__name__)
 
-try:
-    from mediapipe_analyzer import MediaPipeVideoAnalyzer, get_live_frame_analysis
-except ImportError:
-    # Fallback if running from different directory
-    try:
-        import sys
-        sys.path.append(os.path.dirname(__file__))
-        from mediapipe_analyzer import MediaPipeVideoAnalyzer, get_live_frame_analysis
-    except ImportError:
-        # MediaPipe not available - disable advanced analysis
-        logger.warning("MediaPipe not available - advanced video analysis disabled")
-        MediaPipeVideoAnalyzer = None
-        get_live_frame_analysis = None
+# OpenFace analyzers removed - using Google Face Mesh instead
+# Face Mesh detection is handled by face_mesh_detector.py
 
 class VideoProcessor:
     """Handles video capture and processing for exam monitoring"""
@@ -53,10 +42,8 @@ class VideoProcessor:
         self._auto_save_interval = 15  # Auto-save every 15 seconds (for 5-min test)
         self._last_auto_save = None
         
-        # MediaPipe integration for advanced analysis
-        self.mediapipe_analyzer = None
-        self.enable_mediapipe = True
-        self.mediapipe_analysis_data = []
+        # Video analysis now handled by Google Face Mesh detector
+        # See face_mesh_detector.py for head movement detection
         
         # Create output directory if it doesn't exist
         os.makedirs(self.output_dir, exist_ok=True)
@@ -65,7 +52,20 @@ class VideoProcessor:
         self.fps = 15  # Frames per second
         self.frame_width = 640
         self.frame_height = 480
-        self.codec = cv2.VideoWriter_fourcc(*'XVID')
+        # Try multiple codecs for better compatibility
+        self.codec = None
+        for codec_str in ['mp4v', 'MJPG', 'XVID', 'DIVX']:
+            try:
+                self.codec = cv2.VideoWriter_fourcc(*codec_str)
+                logger.info(f"Using video codec: {codec_str}")
+                break
+            except Exception as e:
+                logger.warning(f"Codec {codec_str} not available: {e}")
+        
+        if self.codec is None:
+            # Fallback to uncompressed
+            self.codec = cv2.VideoWriter_fourcc(*'MJPG')
+            logger.warning("Using fallback MJPG codec")
         
         # Detection settings
         self.face_cascade = None
@@ -89,17 +89,8 @@ class VideoProcessor:
             self.face_cascade = None
             self.eye_cascade = None
         
-        # Initialize MediaPipe analyzer
-        if self.enable_mediapipe and MediaPipeVideoAnalyzer:
-            try:
-                self.mediapipe_analyzer = MediaPipeVideoAnalyzer()
-                logger.info("MediaPipe analyzer initialized successfully")
-            except Exception as e:
-                logger.warning(f"Could not initialize MediaPipe analyzer: {e}")
-                self.enable_mediapipe = False
-        else:
-            self.enable_mediapipe = False
-            logger.info("MediaPipe analyzer not available - using basic OpenCV detection")
+        # Video analysis replaced with Google Face Mesh detection
+        logger.info("Video processor initialized - using Google Face Mesh for analysis")
     
     def initialize_camera(self, camera_index: int = 0) -> bool:
         """Initialize the camera for video capture"""
@@ -194,21 +185,8 @@ class VideoProcessor:
             # Detect faces and eyes
             detection_data = self.detect_faces_and_eyes(frame)
             
-            # MediaPipe analysis for advanced cheat detection
-            if self.enable_mediapipe and self.mediapipe_analyzer:
-                try:
-                    # Analyze every 3rd frame for performance
-                    if self.frame_count % 3 == 0:
-                        mediapipe_data = self.mediapipe_analyzer.analyze_frame(frame)
-                        detection_data['mediapipe_analysis'] = mediapipe_data
-                        self.mediapipe_analysis_data.append(mediapipe_data)
-                        
-                        # Log suspicious events
-                        if mediapipe_data.get('suspicious_events'):
-                            logger.warning(f"Suspicious behavior detected: {mediapipe_data['suspicious_events']}")
-                            
-                except Exception as e:
-                    logger.error(f"Error in MediaPipe analysis: {e}")
+            # Advanced analysis now handled by Google Face Mesh detector
+            # See face_mesh_detector.py for real-time head movement detection
             
             # Call all registered callbacks
             for callback in self.callbacks:
@@ -219,7 +197,9 @@ class VideoProcessor:
             
             # Write frame to video file
             if self.video_writer is not None:
-                self.video_writer.write(frame)
+                success = self.video_writer.write(frame)
+                if not success and self.frame_count % 100 == 0:  # Log every 100 frames to avoid spam
+                    logger.warning(f"Failed to write frame {self.frame_count}")
             
             self.frame_count += 1
             
@@ -254,8 +234,13 @@ class VideoProcessor:
             if session_id is None:
                 session_id = datetime.now().strftime("%Y%m%d_%H%M%S")
             
-            filename = f"exam_recording_{session_id}.avi"
+            # Use .mp4 extension for better compatibility
+            filename = f"exam_recording_{session_id}.mp4"
             filepath = os.path.join(self.output_dir, filename)
+            
+            # Ensure directory exists
+            os.makedirs(self.output_dir, exist_ok=True)
+            logger.info(f"Recording will be saved to: {filepath}")
             
             # Initialize video writer
             self.video_writer = cv2.VideoWriter(
@@ -265,9 +250,25 @@ class VideoProcessor:
                 (self.frame_width, self.frame_height)
             )
             
-            if not self.video_writer.isOpened():
-                logger.error("Could not initialize video writer")
-                return False
+            # Verify video writer is properly initialized
+            if self.video_writer is None or not self.video_writer.isOpened():
+                logger.error(f"Failed to initialize video writer for {filepath}")
+                logger.error(f"Codec: {self.codec}, FPS: {self.fps}, Resolution: {self.frame_width}x{self.frame_height}")
+                # Try fallback with uncompressed AVI
+                fallback_filepath = filepath.replace('.mp4', '.avi')
+                self.video_writer = cv2.VideoWriter(
+                    fallback_filepath,
+                    cv2.VideoWriter_fourcc(*'MJPG'),
+                    self.fps,
+                    (self.frame_width, self.frame_height)
+                )
+                if self.video_writer is None or not self.video_writer.isOpened():
+                    logger.error("Failed to initialize video writer even with fallback")
+                    return False
+                else:
+                    filepath = fallback_filepath
+                    self._current_filepath = filepath
+                    logger.warning(f"Using fallback AVI format: {filepath}")
             
             # Start recording
             self.is_recording = True
@@ -290,6 +291,8 @@ class VideoProcessor:
     
     def stop_recording(self) -> Optional[str]:
         """Stop video recording and return the filepath"""
+        logger.info("Attempting to stop video recording...")
+        
         if not self.is_recording:
             logger.warning("No recording in progress")
             return None
@@ -297,15 +300,34 @@ class VideoProcessor:
         try:
             # Stop recording
             self.is_recording = False
+            logger.info("Recording flag set to False")
             
             # Wait for recording thread to finish
             if self.recording_thread is not None:
+                logger.info("Waiting for recording thread to finish...")
                 self.recording_thread.join(timeout=5.0)
+                logger.info("Recording thread finished")
             
-            # Release video writer
+            # Release video writer and verify file was created
             if self.video_writer is not None:
+                logger.info("Releasing video writer...")
                 self.video_writer.release()
                 self.video_writer = None
+                
+                # Verify the file was actually created and has content
+                if hasattr(self, '_current_filepath'):
+                    logger.info(f"Checking file: {self._current_filepath}")
+                    if os.path.exists(self._current_filepath):
+                        file_size = os.path.getsize(self._current_filepath)
+                        logger.info(f"✅ Video file saved: {self._current_filepath} (Size: {file_size/1024:.2f} KB)")
+                        if file_size == 0:
+                            logger.error("⚠️ Warning: Video file is empty!")
+                    else:
+                        logger.error(f"❌ Video file does not exist: {self._current_filepath}")
+                else:
+                    logger.error("❌ No filepath stored in _current_filepath")
+            else:
+                logger.warning("No video writer was active")
             
             # Calculate recording duration
             duration = time.time() - self.start_time if self.start_time else 0
@@ -314,8 +336,10 @@ class VideoProcessor:
             
             # Return the recorded file path
             if hasattr(self, '_current_filepath'):
+                logger.info(f"Returning filepath: {self._current_filepath}")
                 return self._current_filepath
             
+            logger.warning("No filepath to return")
             return None
             
         except Exception as e:
@@ -433,10 +457,7 @@ class VideoProcessor:
                 self.video_writer.release()
                 self.video_writer = None
             
-            # Clean up MediaPipe analyzer
-            if self.mediapipe_analyzer:
-                self.mediapipe_analyzer.cleanup()
-                self.mediapipe_analyzer = None
+            # Face Mesh cleanup handled by face_mesh_detector.py
             
             logger.info("Video processor cleaned up successfully")
             
@@ -453,19 +474,25 @@ video_processor = VideoProcessor()
 def initialize_video_monitoring(session_id: str = None) -> bool:
     """Initialize video monitoring for an exam session"""
     try:
+        logger.info(f"Attempting to initialize video monitoring for session: {session_id}")
+        
         # Initialize camera
         if not video_processor.initialize_camera():
+            logger.error("Failed to initialize camera")
             return False
+        logger.info("Camera initialized successfully")
         
         # Start recording
         if not video_processor.start_recording(session_id):
+            logger.error("Failed to start recording")
             return False
+        logger.info("Recording started successfully")
         
-        logger.info(f"Video monitoring initialized for session: {session_id}")
+        logger.info(f"Video monitoring initialized successfully for session: {session_id}")
         return True
         
     except Exception as e:
-        logger.error(f"Error initializing video monitoring: {e}")
+        logger.error(f"Error initializing video monitoring: {e}", exc_info=True)
         return False
 
 def stop_video_monitoring() -> Optional[str]:

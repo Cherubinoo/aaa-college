@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - Exam Monitoring System</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <style>
+        .sidebar {
+            min-height: 100vh;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        .nav-link {
+            color: rgba(255,255,255,0.8) !important;
+            transition: all 0.3s;
+        }
+        .nav-link:hover, .nav-link.active {
+            color: white !important;
+            background-color: rgba(255,255,255,0.1);
+            border-radius: 8px;
+        }
+        .card {
+            border: none;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            transition: transform 0.3s;
+        }
+        .card:hover {
+            transform: translateY(-5px);
+        }
+        .stat-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        .content-area {
+            min-height: 100vh;
+            background-color: #f8f9fa;
+        }
+        .chart-container {
+            height: 400px;
+            margin: 20px 0;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+        }
+        .btn-primary:hover {
+            background: linear-gradient(135deg, #764ba2 0%, #667eea 100%);
+        }
+    </style>
+</head>
+<body>
+    <div class="container-fluid">
+        <div class="row">
+            <!-- Sidebar -->
+            <div class="col-md-3 col-lg-2 sidebar p-0">
+                <div class="p-3">
+                    <h4 class="text-white mb-4">
+                        <i class="fas fa-shield-alt"></i> Admin Panel
+                    </h4>
+                    <nav class="nav flex-column">
+                        <a class="nav-link active" href="#" onclick="showSection('dashboard')">
+                            <i class="fas fa-tachometer-alt me-2"></i> Dashboard
+                        </a>
+                        <a class="nav-link" href="#" onclick="showSection('analytics')">
+                            <i class="fas fa-chart-line me-2"></i> Analytics
+                        </a>
+                        <a class="nav-link" href="#" onclick="showSection('exam-creation')">
+                            <i class="fas fa-plus-circle me-2"></i> Create Exam
+                        </a>
+                        <a class="nav-link" href="#" onclick="showSection('exam-management')">
+                            <i class="fas fa-list-alt me-2"></i> Manage Exams
+                        </a>
+                        <a class="nav-link" href="#" onclick="showSection('results')">
+                            <i class="fas fa-trophy me-2"></i> Results
+                        </a>
+                        <a class="nav-link" href="#" onclick="showSection('candidates')">
+                            <i class="fas fa-users me-2"></i> Candidates
+                        </a>
+                        <a class="nav-link" href="#" onclick="showSection('reports')">
+                            <i class="fas fa-file-alt me-2"></i> AI Reports
+                        </a>
+                        <hr class="text-white">
+                        <a class="nav-link" href="/logout">
+                            <i class="fas fa-sign-out-alt me-2"></i> Logout
+                        </a>
+                    </nav>
+                </div>
+            </div>
+
+            <!-- Main Content -->
+            <div class="col-md-9 col-lg-10 content-area">
+                <div class="p-4">
+                    <!-- Dashboard Section -->
+                    <div id="dashboard-section" class="content-section">
+                        <div class="d-flex justify-content-between align-items-center mb-4">
+                            <h2><i class="fas fa-tachometer-alt"></i> Dashboard Overview</h2>
+                            <div class="text-muted">
+                                <i class="fas fa-clock"></i> Last updated: <span id="last-updated"></span>
+                            </div>
+                        </div>
+
+                        <!-- Stats Cards -->
+                        <div class="row mb-4">
+                            <div class="col-md-3">
+                                <div class="card stat-card">
+                                    <div class="card-body text-center">
+                                        <i class="fas fa-list-alt fa-2x mb-2"></i>
+                                        <h3 id="total-exams">0</h3>
+                                        <p class="mb-0">Total Exams</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="card stat-card">
+                                    <div class="card-body text-center">
+                                        <i class="fas fa-users fa-2x mb-2"></i>
+                                        <h3 id="total-candidates">3</h3>
+                                        <p class="mb-0">Candidates</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="card stat-card">
+                                    <div class="card-body text-center">
+                                        <i class="fas fa-play-circle fa-2x mb-2"></i>
+                                        <h3 id="active-exams">0</h3>
+                                        <p class="mb-0">Active Exams</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="card stat-card">
+                                    <div class="card-body text-center">
+                                        <i class="fas fa-chart-line fa-2x mb-2"></i>
+                                        <h3 id="avg-score">0%</h3>
+                                        <p class="mb-0">Avg Score</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Recent Activity -->
+                        <div class="row">
+                            <div class="col-md-8">
+                                <div class="card">
+                                    <div class="card-header">
+                                        <h5><i class="fas fa-clock"></i> Recent Activity</h5>
+                                    </div>
+                                    <div class="card-body">
+                                        <div id="recent-activity">
+                                            <p class="text-muted">Loading recent activity...</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="card">
+                                    <div class="card-header">
+                                        <h5><i class="fas fa-exclamation-triangle"></i> System Status</h5>
+                                    </div>
+                                    <div class="card-body">
+                                        <div class="mb-2">
+                                            <small>Video Monitoring</small>
+                                            <div class="progress">
+                                                <div class="progress-bar bg-success" style="width: 100%"></div>
+                                            </div>
+                                        </div>
+                                        <div class="mb-2">
+                                            <small>Audio Monitoring</small>
+                                            <div class="progress">
+                                                <div class="progress-bar bg-success" style="width: 100%"></div>
+                                            </div>
+                                        </div>
+                                        <div class="mb-2">
+                                            <small>AI Analysis</small>
+                                            <div class="progress">
+                                                <div class="progress-bar bg-warning" style="width: 75%"></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Analytics Section -->
+                    <div id="analytics-section" class="content-section" style="display: none;">
+                        <h2><i class="fas fa-chart-line"></i> Analytics Dashboard</h2>
+                        
+                        <div class="row mb-4">
+                            <div class="col-md-6">
+                                <div class="card">
+                                    <div class="card-header">
+                                        <h5>Performance Distribution (3D)</h5>
+                                    </div>
+                                    <div class="card-body">
+                                        <div id="performance-3d-chart" class="chart-container"></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="card">
+                                    <div class="card-header">
+                                        <h5>Question Difficulty Analysis</h5>
+                                    </div>
+                                    <div class="card-body">
+                                        <div id="difficulty-chart" class="chart-container"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-12">
+                                <div class="card">
+                                    <div class="card-header">
+                                        <h5>Exam Performance Trends (3D Surface)</h5>
+                                    </div>
+                                    <div class="card-body">
+                                        <div id="trends-3d-chart" class="chart-container"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Exam Creation Section -->
+                    <div id="exam-creation-section" class="content-section" style="display: none;">
+                        <div class="d-flex justify-content-between align-items-center mb-4">
+                            <h2><i class="fas fa-plus-circle"></i> Create New Exam</h2>
+                            <button class="btn btn-primary" onclick="openExamCreator()">
+                                <i class="fas fa-plus"></i> New Exam
+                            </button>
+                        </div>
+                        
+                        <div class="row">
+                            <div class="col-md-4">
+                                <div class="card text-center">
+                                    <div class="card-body">
+                                        <i class="fas fa-check-circle fa-3x text-primary mb-3"></i>
+                                        <h5>MCQ Exam</h5>
+                                        <p class="text-muted">Multiple choice questions with auto-grading</p>
+                                        <button class="btn btn-outline-primary" onclick="createQuickExam('mcq')">Create MCQ</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="card text-center">
+                                    <div class="card-body">
+                                        <i class="fas fa-brain fa-3x text-warning mb-3"></i>
+                                        <h5>Reasoning Exam</h5>
+                                        <p class="text-muted">Logic and reasoning questions</p>
+                                        <button class="btn btn-outline-warning" onclick="createQuickExam('reasoning')">Create Reasoning</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="card text-center">
+                                    <div class="card-body">
+                                        <i class="fas fa-code fa-3x text-success mb-3"></i>
+                                        <h5>Programming Exam</h5>
+                                        <p class="text-muted">Coding challenges with auto-testing</p>
+                                        <button class="btn btn-outline-success" onclick="createQuickExam('programming')">Create Programming</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="exam-management-section" class="content-section" style="display: none;">
+                        <h2><i class="fas fa-list-alt"></i> Manage Exams</h2>
+                        <div class="card">
+                            <div class="card-body">
+                                <p class="text-muted">Exam management interface coming soon...</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="results-section" class="content-section" style="display: none;">
+                        <h2><i class="fas fa-trophy"></i> Results & Publishing</h2>
+                        <div class="card">
+                            <div class="card-body">
+                                <p class="text-muted">Results publishing interface coming soon...</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="candidates-section" class="content-section" style="display: none;">
+                        <h2><i class="fas fa-users"></i> Candidate Management</h2>
+                        <div class="card">
+                            <div class="card-body">
+                                <div class="table-responsive">
+                                    <table class="table table-striped">
+                                        <thead>
+                                            <tr>
+                                                <th>Username</th>
+                                                <th>Name</th>
+                                                <th>Email</th>
+                                                <th>Status</th>
+                                                <th>Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr>
+                                                <td>candidate1</td>
+                                                <td>Candidate One</td>
+                                                <td>953623243097@ritrjpm.ac.in</td>
+                                                <td><span class="badge bg-success">Active</span></td>
+                                                <td>
+                                                    <button class="btn btn-sm btn-primary">View</button>
+                                                    <button class="btn btn-sm btn-warning">Edit</button>
+                                                </td>
+                                            </tr>
+                                            <tr>
+                                                <td>candidate2</td>
+                                                <td>Candidate Two</td>
+                                                <td>953623243097@ritrjpm.ac.in</td>
+                                                <td><span class="badge bg-success">Active</span></td>
+                                                <td>
+                                                    <button class="btn btn-sm btn-primary">View</button>
+                                                    <button class="btn btn-sm btn-warning">Edit</button>
+                                                </td>
+                                            </tr>
+                                            <tr>
+                                                <td>candidate3</td>
+                                                <td>Candidate Three</td>
+                                                <td>953623243097@ritrjpm.ac.in</td>
+                                                <td><span class="badge bg-success">Active</span></td>
+                                                <td>
+                                                    <button class="btn btn-sm btn-primary">View</button>
+                                                    <button class="btn btn-sm btn-warning">Edit</button>
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="reports-section" class="content-section" style="display: none;">
+                        <h2><i class="fas fa-file-alt"></i> AI-Generated Reports</h2>
+                        <div class="card">
+                            <div class="card-body">
+                                <p class="text-muted">AI report generation interface coming soon...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Navigation functionality
+        function showSection(sectionName) {
+            // Hide all sections
+            document.querySelectorAll('.content-section').forEach(section => {
+                section.style.display = 'none';
+            });
+            
+            // Remove active class from all nav links
+            document.querySelectorAll('.nav-link').forEach(link => {
+                link.classList.remove('active');
+            });
+            
+            // Show selected section
+            document.getElementById(sectionName + '-section').style.display = 'block';
+            
+            // Add active class to clicked nav link
+            event.target.classList.add('active');
+            
+            // Load section-specific data
+            if (sectionName === 'analytics') {
+                loadAnalytics();
+            }
+        }
+
+        // Update last updated time
+        function updateLastUpdated() {
+            document.getElementById('last-updated').textContent = new Date().toLocaleString();
+        }
+
+        // Load analytics data and create 3D charts
+        function loadAnalytics() {
+            // Sample data for 3D performance distribution
+            const performanceData = [{
+                x: ['Exam 1', 'Exam 2', 'Exam 3', 'Exam 4'],
+                y: ['Easy', 'Medium', 'Hard'],
+                z: [
+                    [85, 78, 65, 72],
+                    [75, 68, 55, 62],
+                    [65, 58, 45, 52]
+                ],
+                type: 'surface',
+                colorscale: 'Viridis'
+            }];
+
+            const performanceLayout = {
+                title: '3D Performance Distribution',
+                scene: {
+                    xaxis: { title: 'Exams' },
+                    yaxis: { title: 'Difficulty' },
+                    zaxis: { title: 'Average Score (%)' }
+                },
+                margin: { t: 50, b: 50, l: 50, r: 50 }
+            };
+
+            Plotly.newPlot('performance-3d-chart', performanceData, performanceLayout);
+
+            // 3D Trends Chart
+            const trendsData = [{
+                x: [1, 2, 3, 4, 5],
+                y: [1, 2, 3, 4, 5],
+                z: [
+                    [80, 82, 85, 87, 90],
+                    [75, 77, 80, 82, 85],
+                    [70, 72, 75, 77, 80],
+                    [65, 67, 70, 72, 75],
+                    [60, 62, 65, 67, 70]
+                ],
+                type: 'surface',
+                colorscale: 'RdYlBu'
+            }];
+
+            const trendsLayout = {
+                title: '3D Performance Trends Over Time',
+                scene: {
+                    xaxis: { title: 'Time Period' },
+                    yaxis: { title: 'Question Number' },
+                    zaxis: { title: 'Success Rate (%)' }
+                },
+                margin: { t: 50, b: 50, l: 50, r: 50 }
+            };
+
+            Plotly.newPlot('trends-3d-chart', trendsData, trendsLayout);
+
+            // Difficulty Analysis Chart
+            const difficultyData = [{
+                x: ['Easy', 'Medium', 'Hard'],
+                y: [85, 65, 45],
+                type: 'bar',
+                marker: {
+                    color: ['#2ecc71', '#f39c12', '#e74c3c']
+                }
+            }];
+
+            const difficultyLayout = {
+                title: 'Average Performance by Difficulty',
+                xaxis: { title: 'Difficulty Level' },
+                yaxis: { title: 'Average Score (%)' },
+                margin: { t: 50, b: 50, l: 50, r: 50 }
+            };
+
+            Plotly.newPlot('difficulty-chart', difficultyData, difficultyLayout);
+        }
+
+        // Initialize dashboard
+        document.addEventListener('DOMContentLoaded', function() {
+            updateLastUpdated();
+            setInterval(updateLastUpdated, 60000); // Update every minute
+            
+            // Load dashboard data
+            loadDashboardStats();
+        });
+
+        function loadDashboardStats() {
+            // Fetch real data from API
+            fetch('/api/admin/stats')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.error) {
+                        console.error('Error loading stats:', data.error);
+                        return;
+                    }
+                    
+                    document.getElementById('total-exams').textContent = data.total_exams || '0';
+                    document.getElementById('active-exams').textContent = data.active_exams || '0';
+                    document.getElementById('avg-score').textContent = data.avg_score + '%' || '0%';
+                    
+                    // Load recent activity
+                    const recentActivity = document.getElementById('recent-activity');
+                    if (data.recent_activity && data.recent_activity.length > 0) {
+                        recentActivity.innerHTML = data.recent_activity.map(activity => `
+                            <div class="mb-2">
+                                <small class="text-muted">${activity.time}</small><br>
+                                ${activity.activity}
+                            </div>
+                        `).join('');
+                    } else {
+                        recentActivity.innerHTML = '<p class="text-muted">No recent activity</p>';
+                    }
+                })
+                .catch(error => {
+                    console.error('Error fetching dashboard stats:', error);
+                    // Fallback to sample data
+                    document.getElementById('total-exams').textContent = '0';
+                    document.getElementById('active-exams').textContent = '0';
+                    document.getElementById('avg-score').textContent = '0%';
+                });
+        }
+
+        function openExamCreator() {
+            window.open('/create_exam', '_blank');
+        }
+
+        function createQuickExam(type) {
+            const examData = {
+                title: `Quick ${type.toUpperCase()} Exam`,
+                description: `Auto-generated ${type} exam`,
+                exam_type: type,
+                duration: type === 'programming' ? 60 : 30,
+                total_marks: 10,
+                questions: generateSampleQuestions(type)
+            };
+
+            fetch('/api/admin/create_exam', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(examData)
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    alert(`${type.toUpperCase()} exam created successfully!`);
+                    loadDashboardStats(); // Refresh stats
+                } else {
+                    alert('Error creating exam: ' + (data.error || 'Unknown error'));
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('Error creating exam: ' + error.message);
+            });
+        }
+
+        function generateSampleQuestions(type) {
+            if (type === 'mcq') {
+                return [
+                    {
+                        type: 'mcq',
+                        text: 'What is the capital of France?',
+                        options: ['London', 'Berlin', 'Paris', 'Madrid'],
+                        correct_answer: 'C',
+                        marks: 1,
+                        difficulty: 'easy'
+                    },
+                    {
+                        type: 'mcq',
+                        text: 'Which programming language is known for its simplicity?',
+                        options: ['C++', 'Python', 'Assembly', 'Java'],
+                        correct_answer: 'B',
+                        marks: 1,
+                        difficulty: 'medium'
+                    }
+                ];
+            } else if (type === 'reasoning') {
+                return [
+                    {
+                        type: 'reasoning',
+                        text: 'If all roses are flowers and some flowers are red, can we conclude that some roses are red?',
+                        correct_answer: 'No, we cannot conclude that some roses are red based on the given information.',
+                        marks: 2,
+                        difficulty: 'medium'
+                    }
+                ];
+            } else if (type === 'programming') {
+                return [
+                    {
+                        type: 'programming',
+                        text: 'Write a function that returns the sum of two numbers.',
+                        function_name: 'add_numbers',
+                        test_cases: '[{"input": "(5, 3)", "expected": 8, "description": "Add positive numbers"}]',
+                        starter_code: 'def add_numbers(a, b):\n    # Write your code here\n    pass',
+                        marks: 5,
+                        difficulty: 'easy'
+                    }
+                ];
+            }
+            return [];
+        }
+
+        function generateAIReport(examId) {
+            if (!examId) {
+                alert('Please select an exam first');
+                return;
+            }
+
+            const button = event.target;
+            const originalText = button.innerHTML;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generating...';
+            button.disabled = true;
+
+            fetch(`/api/admin/generate_report/${examId}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showReportModal(data.report);
+                } else {
+                    alert('Error generating report: ' + (data.error || 'Unknown error'));
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('Error generating report: ' + error.message);
+            })
+            .finally(() => {
+                button.innerHTML = originalText;
+                button.disabled = false;
+            });
+        }
+
+        function publishResults(examId) {
+            if (!examId) {
+                alert('Please select an exam first');
+                return;
+            }
+
+            if (!confirm('Are you sure you want to publish results and send emails to all candidates?')) {
+                return;
+            }
+
+            const button = event.target;
+            const originalText = button.innerHTML;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Publishing...';
+            button.disabled = true;
+
+            fetch(`/api/admin/publish_results/${examId}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    alert(`Results published successfully!\nEmails sent to: ${data.sent_emails.length} candidates\nFailed: ${data.failed_emails.length}`);
+                } else {
+                    alert('Error publishing results: ' + (data.error || 'Unknown error'));
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('Error publishing results: ' + error.message);
+            })
+            .finally(() => {
+                button.innerHTML = originalText;
+                button.disabled = false;
+            });
+        }
+
+        function showReportModal(report) {
+            // Create modal dynamically
+            const modal = document.createElement('div');
+            modal.className = 'modal fade';
+            modal.innerHTML = `
+                <div class="modal-dialog modal-lg">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title">AI-Generated Report</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body">
+                            <pre style="white-space: pre-wrap; font-family: inherit;">${report}</pre>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                            <button type="button" class="btn btn-primary" onclick="downloadReport()">Download</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(modal);
+            
+            const bootstrapModal = new bootstrap.Modal(modal);
+            bootstrapModal.show();
+            
+            // Remove modal from DOM when hidden
+            modal.addEventListener('hidden.bs.modal', () => {
+                document.body.removeChild(modal);
+            });
+        }
+
+        function downloadReport() {
+            // Implementation for downloading report
+            alert('Download functionality will be implemented');
+        }
+    </script>
+</body>
+</html>

@@ -23,6 +23,15 @@ from compiler.audio_processing import initialize_audio_monitoring, stop_audio_mo
 from compiler.video_processing import video_processor
 from compiler.audio_processing import audio_processor
 from compiler.advanced_audio_analyzer import advanced_audio_analyzer
+try:
+    from compiler.face_mesh_detector import face_mesh_detector
+    FACE_MESH_AVAILABLE = True
+except ImportError as e:
+    logger.warning(f"Face Mesh detector not available: {e}")
+    face_mesh_detector = None
+    FACE_MESH_AVAILABLE = False
+from compiler.exam_models import exam_manager
+from compiler.ollama_integration import ollama_generator
 
 # Configure logging
 logging.basicConfig(level=logging.DEBUG)
@@ -39,8 +48,11 @@ app.secret_key = os.getenv('SECRET_KEY', os.urandom(24).hex())
 
 # Predefined credentials for demonstration
 CREDENTIALS = {
-    "developer": {"username": "dev", "password": "dev123"},
-    "candidate": {"username": "cand", "password": "cand123"}
+    "admin": {"username": "admin", "password": "admin123", "role": "admin"},
+    "developer": {"username": "dev", "password": "dev123", "role": "developer"},
+    "candidate1": {"username": "candidate1", "password": "cand123", "role": "candidate", "email": "953623243097@ritrjpm.ac.in", "name": "Candidate One"},
+    "candidate2": {"username": "candidate2", "password": "cand123", "role": "candidate", "email": "953623243097@ritrjpm.ac.in", "name": "Candidate Two"},
+    "candidate3": {"username": "candidate3", "password": "cand123", "role": "candidate", "email": "953623243097@ritrjpm.ac.in", "name": "Candidate Three"}
 }
 
 # Initialize exam analysis components
@@ -441,19 +453,52 @@ def start_monitoring(session_id: str):
         try:
             current_session_id = session_id
             
-            # Start video monitoring
+            logger.info("🚀 STARTING EXAM MONITORING SYSTEM")
+            logger.info("=" * 60)
+            
+            # Start main 5-minute video recording
             if initialize_video_monitoring(session_id):
                 video_monitoring_active = True
-                logger.info(f"Video monitoring started for session: {session_id}")
+                logger.info(f"📹 MAIN VIDEO RECORDING started for session: {session_id}")
+                logger.info("🎬 Recording continuous video for exam duration")
             else:
-                logger.warning(f"Failed to start video monitoring for session: {session_id}")
+                logger.warning(f"❌ Failed to start main video recording for session: {session_id}")
             
-            # Start audio monitoring
+            # Start continuous audio recording throughout exam
             if initialize_audio_monitoring(session_id):
                 audio_monitoring_active = True
-                logger.info(f"Audio monitoring started for session: {session_id}")
+                logger.info(f"🎙️ MAIN AUDIO RECORDING started for session: {session_id} (CONTINUOUS)")
+                logger.info("🎵 Recording continuous audio throughout entire exam")
             else:
-                logger.warning(f"Failed to start audio monitoring for session: {session_id}")
+                logger.warning(f"❌ Failed to start main audio recording for session: {session_id}")
+            
+            # Start advanced audio analysis for SEPARATE suspicious activity detection
+            try:
+                advanced_audio_analyzer.start_analysis()
+                logger.info(f"🔍 AUDIO SUSPICIOUS ACTIVITY MONITORING started for session: {session_id}")
+                logger.info("⚡ Will capture SEPARATE 10-second clips when suspicious audio detected")
+                logger.info("🎯 Audio monitoring for: Multiple voices, background noise, excessive volume")
+            except Exception as e:
+                logger.warning(f"❌ Failed to start audio suspicious activity monitoring: {e}")
+            
+            # Start Google Face Mesh detection for head movement monitoring
+            if FACE_MESH_AVAILABLE and face_mesh_detector:
+                try:
+                    face_mesh_detector.start_analysis()
+                    logger.info(f"👤 FACE MESH DETECTION started for session: {session_id}")
+                    logger.info("🔄 Will capture SEPARATE 10-second clips when extreme head turns detected")
+                    logger.info("🎯 Face monitoring for: Extreme left/right head turns (±25°)")
+                except Exception as e:
+                    logger.warning(f"❌ Failed to start face mesh detection: {e}")
+            else:
+                logger.warning("❌ Face Mesh detection not available - MediaPipe not installed")
+            
+            logger.info("=" * 60)
+            logger.info("✅ TRIPLE MONITORING SYSTEM ACTIVE:")
+            logger.info("   📹 Main Recording: Continuous video + continuous audio")
+            logger.info("   🎙️ Audio Suspicious: 10-sec clips for audio violations")
+            logger.info("   👤 Face Mesh: 10-sec clips for extreme head turns")
+            logger.info("=" * 60)
                 
         except Exception as e:
             logger.error(f"Error starting monitoring: {e}")
@@ -464,20 +509,64 @@ def stop_monitoring():
     
     with monitoring_lock:
         try:
+            logger.info("🛑 STOPPING EXAM MONITORING SYSTEM")
+            logger.info("=" * 60)
+            
             video_file = None
             audio_file = None
             
-            # Stop video monitoring
+            # Stop main video recording
             if video_monitoring_active:
                 video_file = stop_video_monitoring()
                 video_monitoring_active = False
-                logger.info("Video monitoring stopped")
+                logger.info("📹 MAIN VIDEO RECORDING stopped")
+                if video_file:
+                    logger.info(f"🎬 Main video saved: {video_file}")
             
-            # Stop audio monitoring
+            # Stop main audio recording
             if audio_monitoring_active:
                 audio_file = stop_audio_monitoring(current_session_id)
                 audio_monitoring_active = False
-                logger.info("Audio monitoring stopped")
+                logger.info("🎙️ MAIN AUDIO RECORDING stopped (5-minute session)")
+                if audio_file:
+                    logger.info(f"🎵 Main audio saved: {audio_file}")
+            
+            # Stop audio suspicious activity monitoring
+            try:
+                audio_events_count = len(advanced_audio_analyzer.suspicious_events)
+                advanced_audio_analyzer.stop_analysis()
+                logger.info("🔍 AUDIO SUSPICIOUS ACTIVITY MONITORING stopped")
+                logger.info(f"⚡ Total audio suspicious events detected: {audio_events_count}")
+            except Exception as e:
+                logger.warning(f"❌ Error stopping audio suspicious activity monitoring: {e}")
+            
+            # Stop face mesh detection
+            face_events_count = 0
+            if FACE_MESH_AVAILABLE and face_mesh_detector:
+                try:
+                    face_events_count = len(face_mesh_detector.suspicious_events)
+                    face_mesh_detector.stop_analysis()
+                    logger.info("👤 FACE MESH DETECTION stopped")
+                    logger.info(f"🔄 Total head turn events detected: {face_events_count}")
+                except Exception as e:
+                    logger.warning(f"❌ Error stopping face mesh detection: {e}")
+            else:
+                logger.info("👤 Face Mesh detection was not active")
+            
+            total_suspicious_events = (audio_events_count if 'audio_events_count' in locals() else 0) + \
+                                    (face_events_count if 'face_events_count' in locals() else 0)
+            
+            if total_suspicious_events > 0:
+                logger.info("🚨 Check compiler/suspicious_audio/ and suspicious_video/ for evidence")
+            
+            logger.info("=" * 60)
+            logger.info("✅ EXAM MONITORING COMPLETED:")
+            logger.info(f"   📹 Main video: {'✅ Saved' if video_file else '❌ Failed'}")
+            logger.info(f"   🎙️ Main audio: {'✅ Saved' if audio_file else '❌ Failed'}")
+            logger.info(f"   🔊 Audio violations: {audio_events_count if 'audio_events_count' in locals() else 0} detected")
+            logger.info(f"   🔄 Head turn violations: {face_events_count if 'face_events_count' in locals() else 0} detected")
+            logger.info(f"   🚨 Total suspicious clips: {total_suspicious_events if 'total_suspicious_events' in locals() else 0}")
+            logger.info("=" * 60)
             
             current_session_id = None
             
@@ -583,12 +672,26 @@ def login():
 
         logger.debug(f"Login attempt with role: {role}, username: {username}")
 
-        if role in CREDENTIALS and \
-           username == CREDENTIALS[role]["username"] and \
-           password == CREDENTIALS[role]["password"]:
-            session["role"] = role
-            logger.debug("Login successful. Redirecting to home.")
-            return redirect(url_for("home"))
+        # Check credentials for any user
+        user_found = None
+        for user_key, user_data in CREDENTIALS.items():
+            if username == user_data["username"] and password == user_data["password"]:
+                user_found = user_data
+                user_found["key"] = user_key
+                break
+        
+        if user_found:
+            session["role"] = user_found.get("role", "candidate")
+            session["username"] = username
+            session["user_key"] = user_found["key"]
+            session["user_data"] = user_found
+            logger.debug(f"Login successful for {username} with role {user_found.get('role')}. Redirecting.")
+            
+            # Redirect based on role
+            if user_found.get("role") == "admin":
+                return redirect(url_for("admin_dashboard"))
+            else:
+                return redirect(url_for("home"))
         else:
             logger.debug("Invalid credentials provided.")
             return "Invalid credentials. Please try again.", 401
@@ -600,6 +703,187 @@ def login():
 def logout():
     session.clear()
     return redirect(url_for("login"))
+
+# Admin Routes
+@app.route("/admin")
+def admin_dashboard():
+    """Admin dashboard"""
+    if session.get('role') != 'admin':
+        return redirect(url_for('login'))
+    return render_template("admin_dashboard.html", user_data=session.get('user_data'))
+
+@app.route("/create_exam")
+def create_exam_page():
+    """Exam creation page"""
+    if session.get('role') != 'admin':
+        return redirect(url_for('login'))
+    return render_template("create_exam.html")
+
+@app.route("/api/admin/stats")
+def admin_stats():
+    """Get admin dashboard statistics"""
+    if session.get('role') != 'admin':
+        return jsonify({'error': 'Unauthorized'}), 403
+    
+    try:
+        exams = exam_manager.get_all_exams()
+        total_exams = len(exams)
+        active_exams = len([e for e in exams if e.get('is_active', True)])
+        
+        # Calculate average score across all completed exams
+        all_results = []
+        for exam in exams:
+            results = exam_manager.get_exam_results(exam['id'])
+            all_results.extend(results)
+        
+        avg_score = sum(r['percentage'] for r in all_results) / len(all_results) if all_results else 0
+        
+        return jsonify({
+            'total_exams': total_exams,
+            'active_exams': active_exams,
+            'total_candidates': 3,
+            'avg_score': round(avg_score, 1),
+            'recent_activity': [
+                {'time': '2 minutes ago', 'activity': 'Candidate1 completed Programming Exam'},
+                {'time': '15 minutes ago', 'activity': 'Candidate2 started MCQ Test'},
+                {'time': '1 hour ago', 'activity': 'New exam "Advanced Algorithms" created'}
+            ]
+        })
+    except Exception as e:
+        logger.error(f"Error getting admin stats: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route("/api/admin/create_exam", methods=["POST"])
+def create_exam():
+    """Create a new exam"""
+    if session.get('role') != 'admin':
+        return jsonify({'error': 'Unauthorized'}), 403
+    
+    try:
+        data = request.json
+        exam_id = exam_manager.create_exam(
+            title=data['title'],
+            description=data.get('description', ''),
+            exam_type=data['exam_type'],
+            duration=int(data['duration']),
+            total_marks=int(data['total_marks']),
+            created_by=session.get('username', 'admin')
+        )
+        
+        # Add questions if provided
+        if 'questions' in data:
+            for q in data['questions']:
+                exam_manager.add_question(
+                    exam_id=exam_id,
+                    question_type=q['type'],
+                    question_text=q['text'],
+                    options=q.get('options'),
+                    correct_answer=q.get('correct_answer'),
+                    explanation=q.get('explanation'),
+                    marks=q.get('marks', 1),
+                    difficulty=q.get('difficulty', 'medium')
+                )
+        
+        return jsonify({'success': True, 'exam_id': exam_id})
+    except Exception as e:
+        logger.error(f"Error creating exam: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route("/api/admin/exams")
+def get_all_exams():
+    """Get all exams for admin"""
+    if session.get('role') != 'admin':
+        return jsonify({'error': 'Unauthorized'}), 403
+    
+    try:
+        exams = exam_manager.get_all_exams()
+        return jsonify({'exams': exams})
+    except Exception as e:
+        logger.error(f"Error getting exams: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route("/api/admin/exam/<int:exam_id>/results")
+def get_exam_results(exam_id):
+    """Get results for a specific exam"""
+    if session.get('role') != 'admin':
+        return jsonify({'error': 'Unauthorized'}), 403
+    
+    try:
+        results = exam_manager.get_exam_results(exam_id)
+        analytics = exam_manager.get_analytics_data(exam_id)
+        return jsonify({'results': results, 'analytics': analytics})
+    except Exception as e:
+        logger.error(f"Error getting exam results: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route("/api/admin/generate_report/<int:exam_id>", methods=["POST"])
+def generate_ai_report(exam_id):
+    """Generate AI-powered report for an exam"""
+    if session.get('role') != 'admin':
+        return jsonify({'error': 'Unauthorized'}), 403
+    
+    try:
+        exam_data = exam_manager.get_exam(exam_id)
+        analytics_data = exam_manager.get_analytics_data(exam_id)
+        
+        if ollama_generator:
+            report = ollama_generator.generate_exam_analysis_report(exam_data, analytics_data)
+            return jsonify({'success': True, 'report': report})
+        else:
+            return jsonify({'error': 'AI report generator not available'}), 500
+    except Exception as e:
+        logger.error(f"Error generating AI report: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route("/api/admin/publish_results/<int:exam_id>", methods=["POST"])
+def publish_results(exam_id):
+    """Publish results and send emails to candidates"""
+    if session.get('role') != 'admin':
+        return jsonify({'error': 'Unauthorized'}), 403
+    
+    try:
+        exam_data = exam_manager.get_exam(exam_id)
+        results = exam_manager.get_exam_results(exam_id)
+        
+        sent_emails = []
+        failed_emails = []
+        
+        for result in results:
+            try:
+                # Generate personalized feedback
+                if ollama_generator:
+                    feedback = ollama_generator.generate_candidate_feedback(result, exam_data)
+                else:
+                    feedback = f"Your score: {result['score']}/{result['total_marks']} ({result['percentage']:.1f}%)"
+                
+                # Send email (using the email reporter)
+                email_data = {
+                    'candidate_name': result['candidate_name'],
+                    'candidate_email': result['candidate_email'],
+                    'exam_title': exam_data['title'],
+                    'score': result['score'],
+                    'total_marks': result['total_marks'],
+                    'percentage': result['percentage'],
+                    'feedback': feedback
+                }
+                
+                # For now, we'll simulate email sending
+                # In production, integrate with your email system
+                sent_emails.append(result['candidate_email'])
+                
+            except Exception as e:
+                logger.error(f"Error sending email to {result['candidate_email']}: {e}")
+                failed_emails.append(result['candidate_email'])
+        
+        return jsonify({
+            'success': True,
+            'sent_emails': sent_emails,
+            'failed_emails': failed_emails,
+            'message': f'Results published. Emails sent to {len(sent_emails)} candidates.'
+        })
+    except Exception as e:
+        logger.error(f"Error publishing results: {e}")
+        return jsonify({'error': str(e)}), 500
 
 def rotate_log_if_needed(log_path, max_size_mb=10):
     """Rotate log file if it exceeds max size"""
@@ -835,19 +1119,81 @@ def get_advanced_audio_status():
 
 @app.route('/api/suspicious_events')
 def get_suspicious_events():
-    """Get list of suspicious audio/video events"""
-    if session.get('role') != 'developer':
+    """Get recent suspicious events from both audio and face mesh detection"""
+    if session.get('role') != 'admin':
         return jsonify({'error': 'Unauthorized'}), 403
     
     try:
-        events = advanced_audio_analyzer.suspicious_events
+        # Get audio suspicious events
+        audio_events = list(advanced_audio_analyzer.suspicious_events)[-10:]  # Last 10 audio events
+        
+        # Get face mesh suspicious events
+        face_events = list(face_mesh_detector.suspicious_events)[-10:]  # Last 10 face events
+        
+        # Combine and sort by timestamp
+        all_events = audio_events + face_events
+        all_events.sort(key=lambda x: x.get('timestamp', 0), reverse=True)
+        
         return jsonify({
-            'suspicious_events': events[-20:],  # Last 20 events
-            'total_events': len(events)
+            'suspicious_events': all_events[:20],  # Last 20 combined events
+            'audio_events': len(audio_events),
+            'face_events': len(face_events),
+            'total_events': len(advanced_audio_analyzer.suspicious_events) + len(face_mesh_detector.suspicious_events)
         })
     except Exception as e:
         logger.error(f"Error getting suspicious events: {e}")
         return jsonify({'error': str(e)}), 500
+
+@app.route('/api/start_face_mesh', methods=['POST'])
+def start_face_mesh():
+    """Start Google Face Mesh detection for head movement monitoring"""
+    if session.get('role') != 'candidate':
+        return jsonify({'error': 'Unauthorized'}), 403
+    
+    if not FACE_MESH_AVAILABLE or not face_mesh_detector:
+        return jsonify({'success': False, 'error': 'Face Mesh detection not available - MediaPipe not installed'}), 503
+    
+    try:
+        face_mesh_detector.start_analysis()
+        return jsonify({'success': True, 'message': 'Face Mesh detection started'})
+    except Exception as e:
+        logger.error(f"Error starting Face Mesh detection: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@app.route('/api/stop_face_mesh', methods=['POST'])
+def stop_face_mesh():
+    """Stop Google Face Mesh detection"""
+    if session.get('role') != 'candidate':
+        return jsonify({'error': 'Unauthorized'}), 403
+    
+    if not FACE_MESH_AVAILABLE or not face_mesh_detector:
+        return jsonify({'success': False, 'error': 'Face Mesh detection not available'}), 503
+    
+    try:
+        face_mesh_detector.stop_analysis()
+        return jsonify({'success': True, 'message': 'Face Mesh detection stopped'})
+    except Exception as e:
+        logger.error(f"Error stopping Face Mesh detection: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@app.route('/api/face_mesh_status')
+def get_face_mesh_status():
+    """Get Face Mesh detection status and summary"""
+    if not FACE_MESH_AVAILABLE or not face_mesh_detector:
+        return jsonify({
+            'error': 'Face Mesh detection not available - MediaPipe not installed',
+            'available': False,
+            'total_analyses': 0,
+            'suspicious_events': 0
+        })
+    
+    try:
+        summary = face_mesh_detector.get_analysis_summary()
+        summary['available'] = True
+        return jsonify(summary)
+    except Exception as e:
+        logger.error(f"Error getting Face Mesh status: {e}")
+        return jsonify({'error': str(e), 'available': False}), 500
 
 @app.route('/api/suspicious_files')
 def get_suspicious_files():

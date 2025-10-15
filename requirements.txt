@@ -1,0 +1,28 @@
+# Core Flask Framework
+Flask>=2.3.0
+python-dotenv>=1.0.0
+
+# Video Processing
+opencv-python>=4.8.0
+numpy>=1.21.0
+
+# Audio Processing
+pyaudio>=0.2.11
+scipy>=1.9.0
+
+# Analysis and Reporting
+matplotlib>=3.6.0
+seaborn>=0.12.0
+pandas>=1.5.0
+
+# AI Integration (Ollama)
+requests>=2.28.0
+
+# Utilities
+Pillow>=9.3.0
+
+# Additional dependencies for enhanced features
+plotly>=5.0.0  # For 3D charts in admin dashboard
+
+# Google MediaPipe for Face Mesh Detection
+mediapipe>=0.10.0

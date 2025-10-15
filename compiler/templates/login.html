@@ -18,7 +18,10 @@
                     <div class="form-group">
                         <label for="role">Role</label>
                         <select id="role" name="role" required style="width: 100%; padding: 12px; border: 2px solid #ddd; border-radius: 8px;">
-                            <option value="candidate">Candidate</option>
+                            <option value="admin">Administrator</option>
+                            <option value="candidate1">Candidate 1</option>
+                            <option value="candidate2">Candidate 2</option>
+                            <option value="candidate3">Candidate 3</option>
                             <option value="developer">Developer</option>
                         </select>
                     </div>
@@ -35,9 +38,13 @@
                         <a href="{{ url_for('home') }}" class="btn btn-secondary">Back</a>
                     </div>
                     <div class="admin-info" style="margin-top: 16px;">
-                        <p><strong>Demo credentials</strong></p>
+                        <p><strong>Demo Credentials</strong></p>
+                        <p>Admin: <code>admin / admin123</code></p>
+                        <p>Candidate1: <code>candidate1 / cand123</code></p>
+                        <p>Candidate2: <code>candidate2 / cand123</code></p>
+                        <p>Candidate3: <code>candidate3 / cand123</code></p>
                         <p>Developer: <code>dev / dev123</code></p>
-                        <p>Candidate: <code>cand / cand123</code></p>
+                        <small style="color: #666;">All candidates use email: 953623243097@ritrjpm.ac.in</small>
                     </div>
                 </div>
             </form>

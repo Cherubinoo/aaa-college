@@ -29,7 +29,7 @@ class AdvancedAudioAnalyzer:
                  sample_rate: int = 44100,
                  chunk_size: int = 4096,
                  channels: int = 1,
-                 noise_threshold: float = 0.3,
+                 noise_threshold: float = 0.05,  # Lowered from 0.3 to 0.05
                  multi_speaker_threshold: float = 0.4):
         
         self.sample_rate = sample_rate
@@ -44,6 +44,11 @@ class AdvancedAudioAnalyzer:
         self.n_mels = 128
         self.n_mfcc = 13
         
+        # Recording parameters
+        self.recording_duration = 10  # seconds to record after detection
+        self.buffer_duration = 5      # seconds to keep in buffer before detection
+        self.max_buffer_size = int(self.sample_rate * self.buffer_duration)
+        
         # Detection state
         self.is_analyzing = False
         # Use deque for efficient circular buffer
@@ -52,11 +57,6 @@ class AdvancedAudioAnalyzer:
         self.analysis_results = deque(maxlen=1000)
         # Limit suspicious events to last 100 entries
         self.suspicious_events = deque(maxlen=100)
-        
-        # Recording parameters
-        self.recording_duration = 10  # seconds to record after detection
-        self.buffer_duration = 5      # seconds to keep in buffer before detection
-        self.max_buffer_size = int(self.sample_rate * self.buffer_duration)
         
         # Output directories - use relative paths
         base_path = Path(__file__).parent
@@ -71,6 +71,15 @@ class AdvancedAudioAnalyzer:
         
         # Analysis thread
         self.analysis_thread = None
+        
+        # Capture control
+        self.is_capturing = False
+        self.capture_thread = None
+        self.last_capture_time = 0
+        self.capture_cooldown = 15  # Wait 15 seconds between captures
+        
+        # Video processor reference (to be set externally)
+        self.video_processor = None
         
     def start_analysis(self):
         """Start real-time audio analysis"""
@@ -138,9 +147,11 @@ class AdvancedAudioAnalyzer:
             current_time = time.time()
             
             if current_time - last_analysis_time >= analysis_interval:
-                if len(self.audio_buffer) >= self.sample_rate:  # At least 1 second of audio
-                    # Get recent audio data
-                    audio_segment = np.array(self.audio_buffer[-self.sample_rate:])
+                # Get audio data from buffer (last 1 second)
+                if len(self.audio_buffer) >= self.sample_rate:
+                    # Convert deque to list for slicing, then to numpy array
+                    buffer_list = list(self.audio_buffer)
+                    audio_segment = np.array(buffer_list[-self.sample_rate:])
                     
                     # Perform analysis
                     analysis_result = self._analyze_audio_segment(audio_segment, current_time)
@@ -340,17 +351,17 @@ class AdvancedAudioAnalyzer:
         if analysis_result.get('estimated_speakers', 0) > 1:
             suspicious_indicators.append('multiple_speakers')
         
-        # High noise level
+        # High noise level (made more sensitive)
         noise_info = analysis_result.get('noise_level', {})
-        if noise_info.get('is_high_noise', False) or noise_info.get('snr_db', 100) < 5:
+        if noise_info.get('is_high_noise', False) or noise_info.get('snr_db', 100) < 20:  # Lowered from 5 to 20
             suspicious_indicators.append('high_noise_level')
         
-        # Unusual frequency patterns (possible external devices)
-        if analysis_result.get('spectral_centroid', 0) > 8000:  # Very high frequency content
+        # Unusual frequency patterns (made more sensitive)
+        if analysis_result.get('spectral_centroid', 0) > 3000:  # Lowered from 8000 to 3000
             suspicious_indicators.append('unusual_frequency_pattern')
         
-        # Low speech-to-noise ratio indicating background conversations
-        if analysis_result.get('speech_noise_ratio', 1) < 0.3:
+        # Low speech-to-noise ratio indicating background conversations (made more sensitive)
+        if analysis_result.get('speech_noise_ratio', 1) < 0.8:  # Raised from 0.3 to 0.8
             suspicious_indicators.append('background_conversation')
         
         # Very high energy (shouting, loud noises)
@@ -372,7 +383,9 @@ class AdvancedAudioAnalyzer:
         
         try:
             # Save the pre-detection buffer + current segment
-            buffer_audio = np.array(self.audio_buffer[-self.max_buffer_size:])
+            # Convert deque to list for slicing
+            buffer_list = list(self.audio_buffer)
+            buffer_audio = np.array(buffer_list[-self.max_buffer_size:] if len(buffer_list) > self.max_buffer_size else buffer_list)
             
             # Save audio file
             with wave.open(audio_path, 'wb') as wav_file:
@@ -410,21 +423,29 @@ class AdvancedAudioAnalyzer:
         """Get list of reasons why this was flagged as suspicious"""
         reasons = []
         
+        # Multiple voices detection
         if analysis_result.get('estimated_speakers', 0) > 1:
-            reasons.append(f"Multiple speakers detected ({analysis_result['estimated_speakers']})")
+            speaker_count = analysis_result['estimated_speakers']
+            reasons.append(f"🗣️ MULTIPLE VOICES DETECTED ({speaker_count} speakers) - RECORDING 10-SEC CLIP")
         
+        # Background noise detection
         noise_info = analysis_result.get('noise_level', {})
         if noise_info.get('is_high_noise', False):
-            reasons.append(f"High noise level (SNR: {noise_info.get('snr_db', 0):.1f}dB)")
+            snr = noise_info.get('snr_db', 0)
+            reasons.append(f"🔊 BACKGROUND NOISE DETECTED (SNR: {snr:.1f}dB) - RECORDING 10-SEC CLIP")
         
-        if analysis_result.get('spectral_centroid', 0) > 8000:
-            reasons.append("Unusual high-frequency content")
+        # Other suspicious activities
+        if analysis_result.get('spectral_centroid', 0) > 3000:
+            freq = analysis_result.get('spectral_centroid', 0)
+            reasons.append(f"📢 Unusual frequency content ({freq:.0f}Hz) - possible external device")
         
-        if analysis_result.get('speech_noise_ratio', 1) < 0.3:
-            reasons.append("Background conversation detected")
+        if analysis_result.get('speech_noise_ratio', 1) < 0.8:
+            ratio = analysis_result.get('speech_noise_ratio', 1)
+            reasons.append(f"💬 BACKGROUND CONVERSATION ({ratio:.2f} ratio) - RECORDING 10-SEC CLIP")
         
         if analysis_result.get('rms_energy', 0) > self.noise_threshold:
-            reasons.append("Excessive volume level")
+            energy = analysis_result.get('rms_energy', 0)
+            reasons.append(f"📣 EXCESSIVE VOLUME ({energy:.3f}) - RECORDING 10-SEC CLIP")
         
         return reasons
     
@@ -439,28 +460,211 @@ class AdvancedAudioAnalyzer:
                     'timestamp': datetime.now().isoformat(),
                     'event': event_data
                 }
-                f.write(json.dumps(log_entry) + '\n')
+                # Convert numpy types to Python types for JSON serialization
+                f.write(json.dumps(log_entry, default=self._json_serializer) + '\n')
         except Exception as e:
             logger.error(f"Error logging suspicious event: {e}")
     
     def _trigger_video_recording(self, event_id: str, detection_timestamp: float):
-        """Trigger video recording for 10 seconds after detection"""
+        """Trigger video and audio recording for 10 seconds after detection"""
+        current_time = time.time()
+        
+        # Check cooldown to avoid too frequent captures
+        if current_time - self.last_capture_time < self.capture_cooldown:
+            logger.info(f"Skipping capture (cooldown active). Last capture: {int(current_time - self.last_capture_time)}s ago")
+            return
+        
+        if self.is_capturing:
+            logger.info("Already capturing suspicious activity, skipping duplicate")
+            return
+        
         try:
             # Import here to avoid circular imports
-            from video_processing import video_processor
+            try:
+                from video_processing import video_processor
+            except ImportError:
+                video_processor = None
+                logger.warning("Could not import video_processor")
             
-            if video_processor and video_processor.is_recording:
-                # Request special recording segment
-                video_filename = f"{event_id}_video.avi"
-                video_path = os.path.join(self.suspicious_video_dir, video_filename)
-                
-                # This would need to be implemented in video_processor
-                # video_processor.save_suspicious_segment(video_path, self.recording_duration)
-                
-                logger.info(f"Triggered video recording for suspicious event: {event_id}")
-                
+            try:
+                from audio_processing import audio_processor
+            except ImportError:
+                audio_processor = None
+                logger.warning("Could not import audio_processor")
+            
+            self.is_capturing = True
+            self.last_capture_time = current_time
+            
+            # Start a thread to capture for 10 seconds (SEPARATE from main exam recording)
+            def capture_suspicious_activity():
+                try:
+                    logger.warning(f"🚨 SUSPICIOUS ACTIVITY DETECTED - Starting SEPARATE 10-second capture: {event_id}")
+                    logger.info("📹 This is ADDITIONAL recording, separate from main exam session")
+                    
+                    # Prepare filenames with more detailed timestamp
+                    timestamp_str = datetime.fromtimestamp(detection_timestamp).strftime('%Y%m%d_%H%M%S_%f')[:-3]  # Include milliseconds
+                    video_filename = f"suspicious_{timestamp_str}_video.avi"
+                    audio_filename = f"suspicious_{timestamp_str}_audio.wav"
+                    video_path = os.path.join(self.suspicious_video_dir, video_filename)
+                    audio_path = os.path.join(self.suspicious_audio_dir, audio_filename)
+                    
+                    logger.info(f"🎥 Suspicious video will be saved to: {video_path}")
+                    logger.info(f"🎙️ Suspicious audio will be saved to: {audio_path}")
+                    
+                    # SEPARATE VIDEO CAPTURE (10 seconds) - Independent of main exam recording
+                    video_captured = False
+                    if video_processor and hasattr(video_processor, 'camera') and video_processor.camera is not None:
+                        import cv2
+                        
+                        logger.info("🎥 Starting SEPARATE suspicious video capture (10 seconds)...")
+                        
+                        # Initialize separate video writer for suspicious activity
+                        fourcc = cv2.VideoWriter_fourcc(*'MJPG')
+                        fps = 15
+                        frame_size = (640, 480)
+                        video_writer = cv2.VideoWriter(video_path, fourcc, fps, frame_size)
+                        
+                        if video_writer.isOpened():
+                            capture_start = time.time()
+                            frame_count = 0
+                            
+                            logger.info(f"📹 Recording suspicious video independently to: {video_path}")
+                            
+                            # Capture frames for exactly 10 seconds
+                            while time.time() - capture_start < self.recording_duration:
+                                try:
+                                    ret, frame = video_processor.camera.read()
+                                    if ret:
+                                        # Resize frame if needed
+                                        if frame.shape[:2] != (frame_size[1], frame_size[0]):
+                                            frame = cv2.resize(frame, frame_size)
+                                        video_writer.write(frame)
+                                        frame_count += 1
+                                    else:
+                                        logger.warning("Failed to read frame from camera")
+                                except Exception as e:
+                                    logger.warning(f"Error reading video frame: {e}")
+                                
+                                time.sleep(1.0 / fps)
+                            
+                            video_writer.release()
+                            
+                            if os.path.exists(video_path):
+                                file_size = os.path.getsize(video_path) / 1024  # KB
+                                logger.info(f"✅ Suspicious video saved: {video_path} ({frame_count} frames, {file_size:.1f} KB)")
+                                video_captured = True
+                            else:
+                                logger.error("Video file was not created")
+                        else:
+                            logger.error("Failed to initialize video writer for suspicious activity")
+                    else:
+                        logger.warning("Video processor or camera not available for suspicious activity capture")
+                    
+                    # SEPARATE AUDIO CAPTURE (10 seconds) - Independent of main exam recording
+                    audio_captured = False
+                    logger.info("🎙️ Starting SEPARATE suspicious audio capture (10 seconds)...")
+                    
+                    try:
+                        import wave
+                        import pyaudio
+                        
+                        # Create a separate PyAudio instance for suspicious activity capture
+                        suspicious_audio = pyaudio.PyAudio()
+                        
+                        logger.info(f"📻 Recording suspicious audio independently to: {audio_path}")
+                        
+                        # Open separate audio stream for suspicious activity capture
+                        audio_stream = suspicious_audio.open(
+                            format=pyaudio.paInt16,
+                            channels=1,
+                            rate=44100,
+                            input=True,
+                            frames_per_buffer=1024
+                        )
+                        
+                        audio_frames = []
+                        capture_start = time.time()
+                        samples_recorded = 0
+                        
+                        logger.info("🎤 Recording suspicious audio for 10 seconds...")
+                        
+                        # Record for exactly 10 seconds
+                        while time.time() - capture_start < self.recording_duration:
+                            try:
+                                data = audio_stream.read(1024, exception_on_overflow=False)
+                                audio_frames.append(data)
+                                samples_recorded += 1024
+                            except Exception as e:
+                                logger.warning(f"Audio read error during suspicious capture: {e}")
+                        
+                        audio_stream.stop_stream()
+                        audio_stream.close()
+                        suspicious_audio.terminate()
+                        
+                        # Save audio file
+                        if audio_frames:
+                            with wave.open(audio_path, 'wb') as wf:
+                                wf.setnchannels(1)
+                                wf.setsampwidth(2)  # 16-bit
+                                wf.setframerate(44100)
+                                wf.writeframes(b''.join(audio_frames))
+                            
+                            if os.path.exists(audio_path):
+                                file_size = os.path.getsize(audio_path) / 1024  # KB
+                                duration = len(audio_frames) * 1024 / 44100  # seconds
+                                logger.info(f"✅ Suspicious audio saved: {audio_path} ({file_size:.1f} KB, {duration:.1f}s)")
+                                audio_captured = True
+                            else:
+                                logger.error("Audio file was not created")
+                        else:
+                            logger.warning("No audio data captured")
+                            
+                    except Exception as e:
+                        logger.error(f"Error during suspicious audio capture: {e}")
+                        import traceback
+                        traceback.print_exc()
+                    
+                    # Final summary
+                    capture_summary = {
+                        'event_id': event_id,
+                        'video_captured': video_captured,
+                        'audio_captured': audio_captured,
+                        'video_path': video_path if video_captured else None,
+                        'audio_path': audio_path if audio_captured else None,
+                        'duration': self.recording_duration
+                    }
+                    
+                    logger.warning(f"🎯 SUSPICIOUS ACTIVITY CAPTURE COMPLETED: {event_id}")
+                    logger.info(f"📊 Capture Summary: Video={video_captured}, Audio={audio_captured}")
+                    logger.info(f"📁 Files saved to suspicious_audio/ and suspicious_video/ directories")
+                    logger.info("🔄 This was SEPARATE from main exam recording session")
+                    
+                except Exception as e:
+                    logger.error(f"Error during suspicious activity capture: {e}")
+                    import traceback
+                    traceback.print_exc()
+                finally:
+                    self.is_capturing = False
+            
+            # Start capture thread
+            self.capture_thread = threading.Thread(target=capture_suspicious_activity, daemon=True)
+            self.capture_thread.start()
+            
         except Exception as e:
             logger.error(f"Error triggering video recording: {e}")
+            self.is_capturing = False
+    
+    def _json_serializer(self, obj):
+        """Custom JSON serializer for numpy types"""
+        if isinstance(obj, np.integer):
+            return int(obj)
+        elif isinstance(obj, np.floating):
+            return float(obj)
+        elif isinstance(obj, np.ndarray):
+            return obj.tolist()
+        elif isinstance(obj, (np.bool_, bool)):
+            return bool(obj)
+        raise TypeError(f"Object of type {type(obj)} is not JSON serializable")
     
     def get_analysis_summary(self) -> Dict:
         """Get summary of audio analysis results"""

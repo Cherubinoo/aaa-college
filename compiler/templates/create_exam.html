@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create Exam - Admin Panel</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .question-card {
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            background: #f8f9fa;
+        }
+        .question-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 10px 15px;
+            border-radius: 8px 8px 0 0;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+        }
+        .btn-primary:hover {
+            background: linear-gradient(135deg, #764ba2 0%, #667eea 100%);
+        }
+        .form-control:focus {
+            border-color: #667eea;
+            box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.25);
+        }
+        .nav-tabs .nav-link.active {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-color: #667eea;
+        }
+    </style>
+</head>
+<body>
+    <div class="container-fluid py-4">
+        <div class="row">
+            <div class="col-12">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h2><i class="fas fa-plus-circle"></i> Create New Exam</h2>
+                    <a href="/admin" class="btn btn-secondary">
+                        <i class="fas fa-arrow-left"></i> Back to Dashboard
+                    </a>
+                </div>
+
+                <div class="card">
+                    <div class="card-body">
+                        <form id="examForm">
+                            <!-- Basic Exam Information -->
+                            <div class="row mb-4">
+                                <div class="col-md-6">
+                                    <label for="examTitle" class="form-label">Exam Title *</label>
+                                    <input type="text" class="form-control" id="examTitle" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="examType" class="form-label">Exam Type *</label>
+                                    <select class="form-control" id="examType" required>
+                                        <option value="">Select Type</option>
+                                        <option value="mcq">Multiple Choice Questions (MCQ)</option>
+                                        <option value="reasoning">Reasoning & Logic</option>
+                                        <option value="programming">Programming</option>
+                                        <option value="mixed">Mixed (MCQ + Programming)</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="row mb-4">
+                                <div class="col-md-4">
+                                    <label for="examDuration" class="form-label">Duration (minutes) *</label>
+                                    <input type="number" class="form-control" id="examDuration" min="5" max="300" required>
+                                </div>
+                                <div class="col-md-4">
+                                    <label for="totalMarks" class="form-label">Total Marks *</label>
+                                    <input type="number" class="form-control" id="totalMarks" min="1" required>
+                                </div>
+                                <div class="col-md-4">
+                                    <label for="passingMarks" class="form-label">Passing Marks</label>
+                                    <input type="number" class="form-control" id="passingMarks" min="0">
+                                </div>
+                            </div>
+
+                            <div class="mb-4">
+                                <label for="examDescription" class="form-label">Description</label>
+                                <textarea class="form-control" id="examDescription" rows="3" placeholder="Enter exam description and instructions..."></textarea>
+                            </div>
+
+                            <!-- Questions Section -->
+                            <div class="mb-4">
+                                <div class="d-flex justify-content-between align-items-center mb-3">
+                                    <h4><i class="fas fa-question-circle"></i> Questions</h4>
+                                    <div class="btn-group">
+                                        <button type="button" class="btn btn-primary" onclick="addQuestion('mcq')">
+                                            <i class="fas fa-plus"></i> Add MCQ
+                                        </button>
+                                        <button type="button" class="btn btn-primary" onclick="addQuestion('reasoning')">
+                                            <i class="fas fa-plus"></i> Add Reasoning
+                                        </button>
+                                        <button type="button" class="btn btn-primary" onclick="addQuestion('programming')">
+                                            <i class="fas fa-plus"></i> Add Programming
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div id="questionsContainer">
+                                    <!-- Questions will be added here dynamically -->
+                                </div>
+                            </div>
+
+                            <!-- Submit Buttons -->
+                            <div class="text-end">
+                                <button type="button" class="btn btn-secondary me-2" onclick="saveDraft()">
+                                    <i class="fas fa-save"></i> Save as Draft
+                                </button>
+                                <button type="submit" class="btn btn-primary">
+                                    <i class="fas fa-check"></i> Create Exam
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        let questionCounter = 0;
+        let questions = [];
+
+        function addQuestion(type) {
+            questionCounter++;
+            const questionId = `question_${questionCounter}`;
+            
+            let questionHtml = `
+                <div class="question-card" id="${questionId}">
+                    <div class="question-header d-flex justify-content-between align-items-center">
+                        <h6 class="mb-0">Question ${questionCounter} - ${type.toUpperCase()}</h6>
+                        <button type="button" class="btn btn-sm btn-light" onclick="removeQuestion('${questionId}')">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                    <div class="p-3">
+                        <div class="mb-3">
+                            <label class="form-label">Question Text *</label>
+                            <textarea class="form-control" name="question_text_${questionCounter}" rows="3" required></textarea>
+                        </div>
+            `;
+
+            if (type === 'mcq') {
+                questionHtml += `
+                        <div class="mb-3">
+                            <label class="form-label">Options *</label>
+                            <div class="row">
+                                <div class="col-md-6 mb-2">
+                                    <div class="input-group">
+                                        <span class="input-group-text">A)</span>
+                                        <input type="text" class="form-control" name="option_a_${questionCounter}" required>
+                                    </div>
+                                </div>
+                                <div class="col-md-6 mb-2">
+                                    <div class="input-group">
+                                        <span class="input-group-text">B)</span>
+                                        <input type="text" class="form-control" name="option_b_${questionCounter}" required>
+                                    </div>
+                                </div>
+                                <div class="col-md-6 mb-2">
+                                    <div class="input-group">
+                                        <span class="input-group-text">C)</span>
+                                        <input type="text" class="form-control" name="option_c_${questionCounter}" required>
+                                    </div>
+                                </div>
+                                <div class="col-md-6 mb-2">
+                                    <div class="input-group">
+                                        <span class="input-group-text">D)</span>
+                                        <input type="text" class="form-control" name="option_d_${questionCounter}" required>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Correct Answer *</label>
+                            <select class="form-control" name="correct_answer_${questionCounter}" required>
+                                <option value="">Select Correct Answer</option>
+                                <option value="A">A</option>
+                                <option value="B">B</option>
+                                <option value="C">C</option>
+                                <option value="D">D</option>
+                            </select>
+                        </div>
+                `;
+            } else if (type === 'reasoning') {
+                questionHtml += `
+                        <div class="mb-3">
+                            <label class="form-label">Expected Answer/Keywords *</label>
+                            <textarea class="form-control" name="expected_answer_${questionCounter}" rows="2" placeholder="Enter expected answer or key points..." required></textarea>
+                        </div>
+                `;
+            } else if (type === 'programming') {
+                questionHtml += `
+                        <div class="mb-3">
+                            <label class="form-label">Function Name *</label>
+                            <input type="text" class="form-control" name="function_name_${questionCounter}" placeholder="e.g., calculate_sum" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Test Cases (JSON format) *</label>
+                            <textarea class="form-control" name="test_cases_${questionCounter}" rows="4" placeholder='[{"input": "(5, 3)", "expected": 8, "description": "Add two numbers"}]' required></textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Starter Code</label>
+                            <textarea class="form-control" name="starter_code_${questionCounter}" rows="3" placeholder="def function_name():\n    # Write your code here\n    pass"></textarea>
+                        </div>
+                `;
+            }
+
+            questionHtml += `
+                        <div class="row">
+                            <div class="col-md-6">
+                                <label class="form-label">Marks</label>
+                                <input type="number" class="form-control" name="marks_${questionCounter}" value="1" min="1">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Difficulty</label>
+                                <select class="form-control" name="difficulty_${questionCounter}">
+                                    <option value="easy">Easy</option>
+                                    <option value="medium" selected>Medium</option>
+                                    <option value="hard">Hard</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="mt-3">
+                            <label class="form-label">Explanation (Optional)</label>
+                            <textarea class="form-control" name="explanation_${questionCounter}" rows="2" placeholder="Explain the correct answer..."></textarea>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            document.getElementById('questionsContainer').insertAdjacentHTML('beforeend', questionHtml);
+            
+            // Store question metadata
+            questions.push({
+                id: questionId,
+                counter: questionCounter,
+                type: type
+            });
+
+            updateTotalMarks();
+        }
+
+        function removeQuestion(questionId) {
+            document.getElementById(questionId).remove();
+            questions = questions.filter(q => q.id !== questionId);
+            updateTotalMarks();
+        }
+
+        function updateTotalMarks() {
+            let totalMarks = 0;
+            questions.forEach(q => {
+                const marksInput = document.querySelector(`input[name="marks_${q.counter}"]`);
+                if (marksInput) {
+                    totalMarks += parseInt(marksInput.value) || 1;
+                }
+            });
+            document.getElementById('totalMarks').value = totalMarks;
+        }
+
+        function collectFormData() {
+            const formData = {
+                title: document.getElementById('examTitle').value,
+                description: document.getElementById('examDescription').value,
+                exam_type: document.getElementById('examType').value,
+                duration: parseInt(document.getElementById('examDuration').value),
+                total_marks: parseInt(document.getElementById('totalMarks').value),
+                questions: []
+            };
+
+            questions.forEach(q => {
+                const questionData = {
+                    type: q.type,
+                    text: document.querySelector(`textarea[name="question_text_${q.counter}"]`).value,
+                    marks: parseInt(document.querySelector(`input[name="marks_${q.counter}"]`).value) || 1,
+                    difficulty: document.querySelector(`select[name="difficulty_${q.counter}"]`).value,
+                    explanation: document.querySelector(`textarea[name="explanation_${q.counter}"]`).value
+                };
+
+                if (q.type === 'mcq') {
+                    questionData.options = [
+                        document.querySelector(`input[name="option_a_${q.counter}"]`).value,
+                        document.querySelector(`input[name="option_b_${q.counter}"]`).value,
+                        document.querySelector(`input[name="option_c_${q.counter}"]`).value,
+                        document.querySelector(`input[name="option_d_${q.counter}"]`).value
+                    ];
+                    questionData.correct_answer = document.querySelector(`select[name="correct_answer_${q.counter}"]`).value;
+                } else if (q.type === 'reasoning') {
+                    questionData.correct_answer = document.querySelector(`textarea[name="expected_answer_${q.counter}"]`).value;
+                } else if (q.type === 'programming') {
+                    questionData.function_name = document.querySelector(`input[name="function_name_${q.counter}"]`).value;
+                    questionData.test_cases = document.querySelector(`textarea[name="test_cases_${q.counter}"]`).value;
+                    questionData.starter_code = document.querySelector(`textarea[name="starter_code_${q.counter}"]`).value;
+                }
+
+                formData.questions.push(questionData);
+            });
+
+            return formData;
+        }
+
+        function saveDraft() {
+            const formData = collectFormData();
+            // Save to localStorage for now
+            localStorage.setItem('exam_draft', JSON.stringify(formData));
+            alert('Draft saved successfully!');
+        }
+
+        document.getElementById('examForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            if (questions.length === 0) {
+                alert('Please add at least one question.');
+                return;
+            }
+
+            const formData = collectFormData();
+            
+            // Send to server
+            fetch('/api/admin/create_exam', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(formData)
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    alert('Exam created successfully!');
+                    window.location.href = '/admin';
+                } else {
+                    alert('Error creating exam: ' + (data.error || 'Unknown error'));
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('Error creating exam: ' + error.message);
+            });
+        });
+
+        // Load draft on page load
+        document.addEventListener('DOMContentLoaded', function() {
+            const draft = localStorage.getItem('exam_draft');
+            if (draft) {
+                const draftData = JSON.parse(draft);
+                if (confirm('Load saved draft?')) {
+                    // Load basic info
+                    document.getElementById('examTitle').value = draftData.title || '';
+                    document.getElementById('examDescription').value = draftData.description || '';
+                    document.getElementById('examType').value = draftData.exam_type || '';
+                    document.getElementById('examDuration').value = draftData.duration || '';
+                    
+                    // Load questions
+                    if (draftData.questions) {
+                        draftData.questions.forEach(q => {
+                            addQuestion(q.type);
+                            // Fill in question data
+                            // This would need more detailed implementation
+                        });
+                    }
+                }
+            }
+        });
+
+        // Auto-update total marks when individual question marks change
+        document.addEventListener('input', function(e) {
+            if (e.target.name && e.target.name.startsWith('marks_')) {
+                updateTotalMarks();
+            }
+        });
+    </script>
+</body>
+</html>
