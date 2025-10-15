@@ -8,7 +8,7 @@ let problems = {};
 let completedProblems = new Set();
 let questionTimer;
 let overallTestTimer;
-let remainingTime = 30 * 60; // 30 minutes in seconds
+let remainingTime = 5 * 60; // 5 minutes in seconds
 let isBlocked = false;
 let warnings = 0;
 const maxWarnings = 3;
@@ -48,7 +48,7 @@ function blockQuestions() {
     showMessage('Time is up! Questions are now blocked.', 'error');
 }
 
-// Start 30-minute overall test timer
+// Start 5-minute overall test timer
 function startOverallTestTimer() {
     if (userRole !== 'candidate') {
         console.log('Overall test timer disabled for non-candidate role');
@@ -86,15 +86,80 @@ function startOverallTestTimer() {
     }, 1000);
 }
 
-function blockAllTests() {
+async function blockAllTests() {
+    // First, stop and save the recordings
+    console.log('Exam timer expired - stopping and saving recordings...');
+    
+    try {
+        // Call the API to stop monitoring and save recordings
+        const response = await fetch('/api/stop_monitoring', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            }
+        });
+        
+        if (response.ok) {
+            const data = await response.json();
+            console.log('Recordings saved successfully:', data);
+            
+            // Show success message about recordings
+            if (data.video_file || data.audio_file) {
+                showMessage('Exam time expired! Recordings have been saved successfully.', 'info');
+            }
+        } else {
+            console.error('Failed to stop monitoring:', response.statusText);
+            showMessage('Exam time expired! Warning: Recordings may not have been saved properly.', 'warning');
+        }
+    } catch (error) {
+        console.error('Error stopping monitoring:', error);
+        showMessage('Exam time expired! Error saving recordings.', 'error');
+    }
+    
+    // Then block the UI
     const problemList = document.getElementById('problemList');
     if (problemList) {
-        problemList.innerHTML = '<p style="color: red; text-align: center;">Testing time is over! All tests are now blocked.</p>';
+        problemList.innerHTML = '<p style="color: red; text-align: center;">Testing time is over! All tests are now blocked. Your recordings have been saved.</p>';
     }
-    showMessage('Testing time is over! All tests are now blocked.', 'error');
+    
+    // Show final message
+    setTimeout(() => {
+        showMessage('Testing time is over! All tests are now blocked. Your exam recordings have been saved.', 'error');
+    }, 1000);
+    
     const timerElement = document.getElementById('testTimer');
     if (timerElement) {
         timerElement.remove();
+    }
+    
+    // Optionally, trigger exam analysis after a delay
+    setTimeout(() => {
+        triggerExamAnalysis();
+    }, 2000);
+}
+
+// Function to trigger exam analysis
+async function triggerExamAnalysis() {
+    try {
+        const response = await fetch('/api/analyze_exam', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                completed_problems: completedProblems || 0,
+                warnings: warnings || 0,
+                snapshots_taken: 0 || 0,
+                tab_switches: 0 || 0
+            })
+        });
+        
+        if (response.ok) {
+            const data = await response.json();
+            console.log('Exam analysis triggered:', data);
+        }
+    } catch (error) {
+        console.error('Error triggering exam analysis:', error);
     }
 }
 

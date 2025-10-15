@@ -11,6 +11,7 @@ A web-based Python compiler with 10 basic programming problems to help you pract
 - **Progress Tracking**: Keep track of completed problems
 - **Modern UI**: Beautiful, responsive interface with syntax highlighting
 - **Safe Execution**: Code runs in a sandboxed environment with timeout protection
+- **15-Minute Exam Timer**: Overall test duration with per-question timing
 
 ## Problems Included
 

@@ -7,7 +7,7 @@ let problems = {};
 let completedProblems = new Set();
 let questionTimer;
 let overallTestTimer;
-let remainingTime = 30 * 60; // 30 minutes in seconds
+let remainingTime = 5 * 60; // 5 minutes in seconds
 let isBlocked = false;
 let warnings = 0;
 const maxWarnings = 3;
@@ -64,7 +64,7 @@ function blockQuestions() {
     showMessage('Time is up! Questions are now blocked.', 'error');
 }
 
-// Start 30-minute overall test timer
+// Start 15-minute overall test timer
 function startOverallTestTimer() {
     if (userRole !== 'candidate') {
         console.log('Overall test timer disabled for non-candidate role');
@@ -97,9 +97,44 @@ function startOverallTestTimer() {
 
         if (remainingTime <= 0) {
             clearInterval(overallTestTimer);
+            try { 
+                autoSubmitOnExpiry(); 
+                stopRecordingsOnExamEnd(); // Stop audio and video recordings
+            } catch (e) { 
+                console.error('Auto-submit error:', e); 
+            }
             blockAllTests();
         }
     }, 1000);
+}
+
+// Function to stop recordings when exam ends
+async function stopRecordingsOnExamEnd() {
+    console.log('Exam ended - stopping all recordings...');
+    
+    try {
+        const response = await fetch('/api/stop_monitoring', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                reason: 'exam_completed'
+            })
+        });
+        
+        if (response.ok) {
+            const result = await response.json();
+            console.log('Recordings stopped successfully:', result);
+            
+            // Show completion message
+            showMessage('Exam completed! Recordings have been saved.', 'success');
+        } else {
+            console.error('Failed to stop recordings:', response.statusText);
+        }
+    } catch (error) {
+        console.error('Error stopping recordings:', error);
+    }
 }
 
 function blockAllTests() {
@@ -111,6 +146,18 @@ function blockAllTests() {
     const timerElement = document.getElementById('testTimer');
     if (timerElement) {
         timerElement.remove();
+    }
+    // Lock editor and controls after expiry
+    try {
+        if (codeMirrorInstance) {
+            codeMirrorInstance.setOption('readOnly', true);
+        }
+        ['runCode','testCode','resetCode'].forEach(id => {
+            const btn = document.getElementById(id);
+            if (btn) btn.disabled = true;
+        });
+    } catch (e) {
+        console.warn('Failed to lock editor after expiry', e);
     }
 }
 
@@ -147,11 +194,24 @@ function setupAdminTimerControls() {
     });
 
     document.getElementById('resetTimer').addEventListener('click', () => {
-        remainingTime = 30 * 60;
+        remainingTime = 5 * 60;  // Reset to 5 minutes
         startOverallTestTimer();
         startQuestionTimer();
-        showMessage('Timers reset.', 'info');
+        showMessage('Timers reset to 5 minutes.', 'info');
     });
+
+    // Add Complete Exam button for testing
+    const completeExamBtn = document.createElement('button');
+    completeExamBtn.id = 'completeExam';
+    completeExamBtn.className = 'btn btn-small';
+    completeExamBtn.textContent = 'Complete Exam & Generate Report';
+    completeExamBtn.style.backgroundColor = '#dc3545';
+    completeExamBtn.addEventListener('click', async () => {
+        if (confirm('Are you sure you want to complete the exam and generate a performance report?')) {
+            await generatePerformanceReport();
+        }
+    });
+    controlsDiv.appendChild(completeExamBtn);
 }
 
 function blockCopyPaste() {
@@ -198,7 +258,7 @@ function blockCopyPaste() {
         console.log('Cut action detected');
         e.preventDefault();
         showMessage('Cutting is not allowed!', 'error');
-        takeSnapshot('copy_paste', 'Cut action detected');
+        captureAndSendSnapshot('copy_paste', 'Cut action detected');
     }, { capture: true });
 
     // Paste: Block external content, allow internal
@@ -214,7 +274,7 @@ function blockCopyPaste() {
         if (!editorContent.includes(pastedContent)) {
             e.preventDefault();
             showMessage('Pasting external content is not allowed!', 'error');
-            takeSnapshot('copy_paste', 'Paste external content detected', pastedContent);
+            captureAndSendSnapshot('copy_paste', 'Paste external content detected', pastedContent);
         } else {
             showMessage('Pasting within editor allowed.', 'info');
         }
@@ -243,13 +303,25 @@ function detectTabSwitch() {
             tabSwitchTimeout = setTimeout(() => {
                 warnings++;
                 showMessage(`Warning ${warnings}/${maxWarnings}: Do not switch tabs!`, 'error');
-                takeSnapshot('tab_switch', 'Tab switch detected after grace period');
+                captureAndSendSnapshot('tab', 'Tab switch detected after grace period');
                 if (warnings >= maxWarnings) {
                     blockUserTemporarily();
                 }
             }, 2000);
         } else {
             clearTimeout(tabSwitchTimeout);
+        }
+    });
+
+    // Immediate fallback using window blur (fires as soon as tab loses focus)
+    window.addEventListener('blur', () => {
+        if (userRole !== 'candidate') return;
+        console.log('Window blur detected - issuing immediate warning');
+        warnings++;
+        showMessage(`Warning ${warnings}/${maxWarnings}: Do not switch tabs!`, 'error');
+        captureAndSendSnapshot('tab', 'Window blur detected');
+        if (warnings >= maxWarnings) {
+            blockUserTemporarily();
         }
     });
 }
@@ -267,10 +339,28 @@ function blockRefresh() {
     });
 }
 
-function takeSnapshot(folder, reason, clipboardContent = null) {
+async function captureAndSendSnapshot(folder, reason, clipboardContent = null) {
+    if (userRole !== 'candidate') return;
+    try {
+        // Ensure snapshot is taken 2 seconds after the trigger
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        if (typeof html2canvas !== 'function') {
+            console.warn('html2canvas not loaded; sending snapshot without screenshot');
+            return takeSnapshot(folder, reason, clipboardContent, null);
+        }
+        const canvas = await html2canvas(document.body, { useCORS: true, logging: false, windowWidth: document.documentElement.scrollWidth, windowHeight: document.documentElement.scrollHeight });
+        const dataUrl = canvas.toDataURL('image/png');
+        return takeSnapshot(folder, reason, clipboardContent, dataUrl);
+    } catch (err) {
+        console.error('Error capturing screenshot:', err);
+        return takeSnapshot(folder, reason, clipboardContent, null);
+    }
+}
+
+function takeSnapshot(folder, reason, clipboardContent = null, screenshot = null) {
     if (userRole !== 'candidate') return;
 
-    console.log('Taking snapshot:', { folder, reason, clipboardContent });
+    console.log('Taking snapshot:', { folder, reason, clipboardContent, hasScreenshot: !!screenshot });
     fetch('/api/snapshot', {
         method: 'POST',
         headers: {
@@ -281,12 +371,15 @@ function takeSnapshot(folder, reason, clipboardContent = null) {
             reason: reason,
             clipboardContent: clipboardContent,
             timestamp: new Date().toISOString(),
+            screenshot: screenshot
         }),
     }).then(response => {
         if (!response.ok) {
             console.error('Snapshot request failed:', response.status);
         } else {
-            console.log('Snapshot logged successfully');
+            response.json().then((data) => {
+                console.log('Snapshot logged successfully', data && data.image_url ? `Saved: ${data.image_url}` : '');
+            }).catch(() => console.log('Snapshot logged successfully'));
         }
     }).catch(error => {
         console.error('Error taking snapshot:', error);
@@ -295,12 +388,45 @@ function takeSnapshot(folder, reason, clipboardContent = null) {
 
 function blockUserTemporarily() {
     isBlocked = true;
-    showMessage('You are temporarily blocked for 30 seconds due to multiple warnings.', 'error');
-    setTimeout(() => {
-        isBlocked = false;
-        warnings = 0;
-        showMessage('You can continue now.', 'success');
-    }, 30000);
+    const blockSeconds = 30;
+    let remaining = blockSeconds;
+
+    // Create overlay
+    let overlay = document.getElementById('blockOverlay');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'blockOverlay';
+        overlay.className = 'block-overlay';
+        overlay.innerHTML = `
+            <div class="overlay-content">
+                <div class="countdown-pie" id="countdownPie" data-remaining="${remaining}"></div>
+                <div class="overlay-message">You are temporarily blocked due to multiple warnings.</div>
+                <div class="overlay-message">Please wait until the timer finishes.</div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+    }
+
+    const pie = overlay.querySelector('#countdownPie');
+    function renderPie(sec) {
+        const fraction = sec / blockSeconds;
+        const deg = Math.max(0, Math.min(360, Math.round(360 * fraction)));
+        pie.style.background = `conic-gradient(#dc3545 ${deg}deg, #444 ${deg}deg)`;
+        pie.setAttribute('data-remaining', `${sec}`);
+    }
+    renderPie(remaining);
+
+    const interval = setInterval(() => {
+        remaining -= 1;
+        renderPie(remaining);
+        if (remaining <= 0) {
+            clearInterval(interval);
+            isBlocked = false;
+            warnings = 0;
+            if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
+            showMessage('You can continue now.', 'success');
+        }
+    }, 1000);
 }
 
 function initializeAntiCheating() {
@@ -551,6 +677,7 @@ function displayTestResults(result) {
     const testResults = document.getElementById('testResults');
     const testSummary = document.getElementById('testSummary');
     const testCases = document.getElementById('testCases');
+    const analysis = result.analysis;
     
     testResults.style.display = 'block';
     
@@ -561,6 +688,23 @@ function displayTestResults(result) {
     `;
     
     testCases.innerHTML = '';
+    if (analysis) {
+        const analysisBlock = document.createElement('div');
+        analysisBlock.className = 'test-case analysis';
+        analysisBlock.innerHTML = `
+            <div class="test-case-header">
+                <span class="test-case-title">Complexity Analysis</span>
+                <span class="test-case-status">
+                    Time: ${analysis.estimated_time_complexity} | Space: ${analysis.estimated_space_complexity}
+                </span>
+            </div>
+            <div class="test-case-details">
+                Lines: ${analysis.lines_of_code}; Functions: ${analysis.num_functions}; Max loop depth: ${analysis.max_loop_nesting}; Recursion: ${analysis.recursion_detected ? 'Yes' : 'No'}
+                ${analysis.notes && analysis.notes.length ? `<div class="analysis-notes">Notes: ${analysis.notes.join('; ')}</div>` : ''}
+            </div>
+        `;
+        testCases.appendChild(analysisBlock);
+    }
     result.results.forEach(testResult => {
         const testCase = document.createElement('div');
         testCase.className = `test-case ${testResult.passed ? 'passed' : 'failed'}`;
@@ -652,4 +796,68 @@ function updateProgress() {
 
 function closeModal() {
     document.getElementById('progressModal').style.display = 'none';
+}
+
+async function autoSubmitOnExpiry() {
+    // Submit current code once when timer hits zero
+    try {
+        if (!codeMirrorInstance) return;
+        const code = codeMirrorInstance.getValue();
+        if (!code || !code.trim()) return;
+        const hasProblem = !!currentProblem;
+        const endpoint = hasProblem ? '/api/execute' : '/api/run';
+        const payload = hasProblem ? { code, problem_id: currentProblem } : { code };
+        const resp = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const result = await resp.json();
+        if (hasProblem) {
+            displayTestResults(result);
+        } else {
+            displayOutput(result);
+        }
+        showMessage('Time expired. Code auto-submitted.', 'info');
+        
+        // Generate performance report after auto-submit
+        await generatePerformanceReport();
+        
+    } catch (err) {
+        console.error('Auto-submit failed:', err);
+        showMessage('Auto-submit failed.', 'error');
+    }
+}
+
+async function generatePerformanceReport() {
+    try {
+        // Collect exam data
+        const examData = {
+            completed_problems: completedProblems.size,
+            warnings: warnings,
+            test_results: {}, // Could be enhanced to collect actual test results
+            avg_complexity: 'O(1)' // Could be enhanced to calculate from actual submissions
+        };
+        
+        showMessage('Generating performance report...', 'info');
+        
+        const response = await fetch('/api/exam_complete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(examData)
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            showMessage('Performance report generated and sent!', 'success');
+            console.log('Performance Analysis:', result.analysis);
+        } else {
+            showMessage('Failed to generate performance report.', 'error');
+        }
+        
+    } catch (error) {
+        console.error('Error generating performance report:', error);
+        showMessage('Error generating performance report.', 'error');
+    }
 }

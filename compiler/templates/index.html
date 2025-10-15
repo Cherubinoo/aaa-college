@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Python Compiler - Practice Problems</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.24.1/themes/prism.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/theme/dracula.min.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1><i class="fas fa-code"></i> Python Compiler</h1>
+            <p>Practice Python programming with 10 basic problems</p>
+        </header>
+
+        <div class="main-content">
+            <!-- Problem Selection Sidebar -->
+            <div class="sidebar">
+                <h3>Problems</h3>
+                <div class="problem-list" id="problemList">
+                    <!-- Problems will be loaded here -->
+                </div>
+                <!-- End Exam Button -->
+                <div style="margin-top: 20px; padding: 10px;">
+                    <button id="endExamBtn" class="btn btn-danger" style="width: 100%; padding: 10px; background-color: #ff4757; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; font-weight: bold;">
+                        <i class="fas fa-stop-circle"></i> End Exam
+                    </button>
+                </div>
+            </div>
+
+            <!-- Main Editor Area -->
+            <div class="editor-area">
+                <!-- Problem Description -->
+                <div class="problem-description" id="problemDescription">
+                    <h2>Select a problem to get started</h2>
+                    <p>Choose a problem from the sidebar to begin coding!</p>
+                </div>
+
+                <!-- Code Editor -->
+                <div class="code-editor-container">
+                    <div class="editor-header">
+                        <h3><i class="fas fa-code"></i> Code Editor</h3>
+                        <div class="editor-controls">
+                            <button id="runCode" class="btn btn-primary">
+                                <i class="fas fa-play"></i> Run Code
+                            </button>
+                            <button id="testCode" class="btn btn-success">
+                                <i class="fas fa-check"></i> Test Solution
+                            </button>
+                            <button id="resetCode" class="btn btn-secondary">
+                                <i class="fas fa-undo"></i> Reset
+                            </button>
+                        </div>
+                    </div>
+                    <textarea id="codeEditor" placeholder="Write your Python code here..."></textarea>
+                </div>
+
+                <!-- Output Area -->
+                <div class="output-container">
+                    <div class="output-header">
+                        <h3><i class="fas fa-terminal"></i> Output</h3>
+                        <button id="clearOutput" class="btn btn-small">
+                            <i class="fas fa-trash"></i> Clear
+                        </button>
+                    </div>
+                    <div id="output" class="output-area"></div>
+                </div>
+
+                <!-- Test Results -->
+                <div class="test-results" id="testResults" style="display: none;">
+                    <div class="test-header">
+                        <h3><i class="fas fa-vial"></i> Test Results</h3>
+                        <div class="test-summary" id="testSummary"></div>
+                    </div>
+                    <div class="test-cases" id="testCases"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Progress Modal -->
+        <div class="modal" id="progressModal">
+            <div class="modal-content">
+                <h3>Your Progress</h3>
+                <div class="progress-stats">
+                    <div class="stat">
+                        <span class="stat-number" id="completedProblems">0</span>
+                        <span class="stat-label">Completed</span>
+                    </div>
+                    <div class="stat">
+                        <span class="stat-number" id="totalProblems">10</span>
+                        <span class="stat-label">Total</span>
+                    </div>
+                </div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progressFill"></div>
+                </div>
+                <button class="btn btn-primary" onclick="closeModal()">Close</button>
+            </div>
+        </div>
+
+        <!-- Security Indicator -->
+        <div class="security-indicator secure" id="securityIndicator">
+            <i class="fas fa-shield-alt"></i>
+            <span>Anti-Cheat Active</span>
+        </div>
+
+        <!-- Exam Start Overlay -->
+        <div class="exam-start-overlay" id="examStartOverlay">
+            <div class="exam-start-modal">
+                <div class="exam-start-header">
+                    <i class="fas fa-clipboard-check fa-3x"></i>
+                    <h2>Ready to Start Your Exam?</h2>
+                </div>
+                <div class="exam-start-content">
+                    <div class="exam-instructions">
+                        <h3><i class="fas fa-info-circle"></i> Important Instructions:</h3>
+                        <ul>
+                            <li><i class="fas fa-check"></i> Ensure your webcam and microphone are working</li>
+                            <li><i class="fas fa-check"></i> Your video and audio will be monitored during the exam</li>
+                            <li><i class="fas fa-check"></i> Multiple people or loud noises will be detected and recorded</li>
+                            <li><i class="fas fa-check"></i> Stay in front of the camera at all times</li>
+                            <li><i class="fas fa-check"></i> Do not switch tabs or open other applications</li>
+                            <li><i class="fas fa-check"></i> Any suspicious activity will trigger a 10-second capture</li>
+                        </ul>
+                    </div>
+                    <div class="system-check">
+                        <h3><i class="fas fa-cog"></i> System Check:</h3>
+                        <div class="check-item">
+                            <span id="cameraCheck"><i class="fas fa-spinner fa-spin"></i> Checking camera...</span>
+                        </div>
+                        <div class="check-item">
+                            <span id="microphoneCheck"><i class="fas fa-spinner fa-spin"></i> Checking microphone...</span>
+                        </div>
+                        <div class="check-item">
+                            <span id="monitoringCheck"><i class="fas fa-spinner fa-spin"></i> Initializing monitoring...</span>
+                        </div>
+                    </div>
+                    <div class="exam-warning">
+                        <i class="fas fa-exclamation-triangle"></i>
+                        <strong>Warning:</strong> Once you click "Start Exam", monitoring will begin immediately.
+                        Make sure you're ready before proceeding.
+                    </div>
+                </div>
+                <div class="exam-start-actions">
+                    <button class="btn btn-secondary" onclick="window.location.href='/logout'">
+                        <i class="fas fa-arrow-left"></i> Cancel & Logout
+                    </button>
+                    <button class="btn btn-success btn-lg" id="startExamBtn" disabled>
+                        <i class="fas fa-play-circle"></i> Start Exam
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.24.1/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.24.1/plugins/autoloader/prism-autoloader.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/python/python.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/edit/closebrackets.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/edit/matchbrackets.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+    <script src="{{ url_for('static', filename='advanced_audio.js') }}"></script>
+    <script>
+        // Exam start overlay control
+        let examStarted = false;
+        let systemChecksComplete = false;
+
+        document.addEventListener('DOMContentLoaded', function() {
+            // Check if user is a candidate
+            fetch('/api/user_role')
+            .then(response => response.json())
+            .then(data => {
+                if (data.role === 'candidate' || data.role.startsWith('candidate')) {
+                    console.log('Candidate detected - showing exam start overlay');
+                    showExamStartOverlay();
+                    runSystemChecks();
+                } else {
+                    // For developers, hide the overlay
+                    const overlay = document.getElementById('examStartOverlay');
+                    if (overlay) {
+                        overlay.style.display = 'none';
+                    }
+                    examStarted = true;
+                }
+            })
+            .catch(error => {
+                console.error('Error checking user role:', error);
+            });
+        });
+
+        function showExamStartOverlay() {
+            const overlay = document.getElementById('examStartOverlay');
+            if (overlay) {
+                overlay.style.display = 'flex';
+            }
+        }
+
+        function hideExamStartOverlay() {
+            const overlay = document.getElementById('examStartOverlay');
+            if (overlay) {
+                overlay.style.display = 'none';
+            }
+        }
+
+        async function runSystemChecks() {
+            let allChecksPass = true;
+
+            // Check camera access
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                document.getElementById('cameraCheck').innerHTML = '<i class="fas fa-check-circle" style="color: green;"></i> Camera ready';
+                stream.getTracks().forEach(track => track.stop());
+            } catch (error) {
+                document.getElementById('cameraCheck').innerHTML = '<i class="fas fa-times-circle" style="color: red;"></i> Camera not accessible';
+                allChecksPass = false;
+            }
+
+            // Check microphone access
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                document.getElementById('microphoneCheck').innerHTML = '<i class="fas fa-check-circle" style="color: green;"></i> Microphone ready';
+                stream.getTracks().forEach(track => track.stop());
+            } catch (error) {
+                document.getElementById('microphoneCheck').innerHTML = '<i class="fas fa-times-circle" style="color: red;"></i> Microphone not accessible';
+                allChecksPass = false;
+            }
+
+            // Check monitoring system
+            try {
+                const response = await fetch('/api/monitoring_status');
+                const data = await response.json();
+                document.getElementById('monitoringCheck').innerHTML = '<i class="fas fa-check-circle" style="color: green;"></i> Monitoring system ready';
+            } catch (error) {
+                document.getElementById('monitoringCheck').innerHTML = '<i class="fas fa-exclamation-circle" style="color: orange;"></i> Monitoring system initializing...';
+                // Don't fail on monitoring check, it will start when exam begins
+            }
+
+            systemChecksComplete = allChecksPass;
+
+            // Enable start button if all checks pass
+            const startBtn = document.getElementById('startExamBtn');
+            if (allChecksPass) {
+                startBtn.disabled = false;
+                startBtn.onclick = startExam;
+            } else {
+                startBtn.innerHTML = '<i class="fas fa-exclamation-triangle"></i> System Check Failed';
+            }
+        }
+
+        async function startExam() {
+            if (examStarted) {
+                return;
+            }
+
+            const startBtn = document.getElementById('startExamBtn');
+            startBtn.disabled = true;
+            startBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Starting...';
+
+            try {
+                // Generate session ID
+                const sessionId = 'exam_' + Date.now();
+
+                // Start video and audio monitoring
+                console.log('Starting monitoring systems...');
+                const response = await fetch('/api/start_monitoring', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ session_id: sessionId })
+                });
+
+                const data = await response.json();
+                
+                if (data.success) {
+                    console.log('Monitoring started successfully');
+                    
+                    // Start advanced audio analysis for suspicious activity detection
+                    setTimeout(() => {
+                        if (typeof startAdvancedAudioAnalysis === 'function') {
+                            console.log('Starting advanced audio analysis...');
+                            startAdvancedAudioAnalysis();
+                        }
+                    }, 1000);
+
+                    // Hide overlay and start exam
+                    examStarted = true;
+                    hideExamStartOverlay();
+
+                    // Show success message
+                    showNotification('Exam started! Monitoring is active.', 'success');
+                } else {
+                    throw new Error(data.error || 'Failed to start monitoring');
+                }
+            } catch (error) {
+                console.error('Error starting exam:', error);
+                alert('Failed to start exam: ' + error.message);
+                startBtn.disabled = false;
+                startBtn.innerHTML = '<i class="fas fa-play-circle"></i> Start Exam';
+            }
+        }
+
+        function showNotification(message, type = 'info') {
+            // Create notification element
+            const notification = document.createElement('div');
+            notification.className = `notification notification-${type}`;
+            notification.innerHTML = `
+                <i class="fas fa-${type === 'success' ? 'check-circle' : 'info-circle'}"></i>
+                <span>${message}</span>
+            `;
+            notification.style.cssText = `
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                background: ${type === 'success' ? '#28a745' : '#17a2b8'};
+                color: white;
+                padding: 15px 20px;
+                border-radius: 8px;
+                box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+                z-index: 10000;
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                animation: slideIn 0.3s ease;
+            `;
+
+            document.body.appendChild(notification);
+
+            // Auto-remove after 5 seconds
+            setTimeout(() => {
+                notification.style.animation = 'slideOut 0.3s ease';
+                setTimeout(() => notification.remove(), 300);
+            }, 5000);
+        }
+
+        // Prevent exam access before starting
+        document.addEventListener('click', function(e) {
+            if (!examStarted && !e.target.closest('#examStartOverlay')) {
+                const overlay = document.getElementById('examStartOverlay');
+                if (overlay && overlay.style.display !== 'none') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    return false;
+                }
+            }
+        }, true);
+
+        // End Exam button functionality
+        document.getElementById('endExamBtn').addEventListener('click', async function() {
+            // Confirm with the user
+            const confirmEnd = confirm('Are you sure you want to end the exam? This will stop all recordings and submit your work.');
+            
+            if (!confirmEnd) {
+                return;
+            }
+            
+            console.log('User manually ending exam...');
+            showNotification('Ending exam and saving recordings...', 'info');
+            
+            try {
+                // Stop monitoring and save recordings
+                const response = await fetch('/api/stop_monitoring', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    console.log('Exam ended successfully:', data);
+                    
+                    // Show success message
+                    showNotification('Exam ended successfully! Your recordings have been saved.', 'success');
+                    
+                    // Disable all exam controls
+                    document.getElementById('problemList').innerHTML = '<p style="color: green; text-align: center;">Exam completed! Thank you for participating.</p>';
+                    document.getElementById('endExamBtn').disabled = true;
+                    document.getElementById('endExamBtn').textContent = 'Exam Ended';
+                    
+                    // Clear any timers
+                    if (typeof overallTestTimer !== 'undefined' && overallTestTimer) {
+                        clearInterval(overallTestTimer);
+                    }
+                    
+                    // Remove timer display
+                    const timerElement = document.getElementById('testTimer');
+                    if (timerElement) {
+                        timerElement.remove();
+                    }
+                    
+                    // Trigger exam analysis
+                    setTimeout(async () => {
+                        try {
+                            const analysisResponse = await fetch('/api/analyze_exam', {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json'
+                                },
+                                body: JSON.stringify({
+                                    completed_problems: completedProblems ? completedProblems.size : 0,
+                                    warnings: warnings || 0,
+                                    manual_end: true
+                                })
+                            });
+                            
+                            if (analysisResponse.ok) {
+                                console.log('Exam analysis triggered successfully');
+                                showNotification('Exam analysis has been triggered. You will receive a report via email.', 'info');
+                            }
+                        } catch (error) {
+                            console.error('Error triggering exam analysis:', error);
+                        }
+                    }, 2000);
+                    
+                } else {
+                    console.error('Failed to end exam:', response.statusText);
+                    showNotification('Error ending exam. Please try again.', 'error');
+                }
+            } catch (error) {
+                console.error('Error ending exam:', error);
+                showNotification('Error ending exam. Please contact support.', 'error');
+            }
+        });
+    </script>
+</body>
+</html>
