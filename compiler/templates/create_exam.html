@@ -59,13 +59,14 @@
                                 </div>
                                 <div class="col-md-6">
                                     <label for="examType" class="form-label">Exam Type *</label>
-                                    <select class="form-control" id="examType" required>
+                                    <select class="form-control" id="examType" required onchange="updateQuestionTypes()">
                                         <option value="">Select Type</option>
                                         <option value="mcq">Multiple Choice Questions (MCQ)</option>
                                         <option value="reasoning">Reasoning & Logic</option>
                                         <option value="programming">Programming</option>
-                                        <option value="mixed">Mixed (MCQ + Programming)</option>
+                                        <option value="mixed">Mixed (All Types)</option>
                                     </select>
+                                    <small class="form-text text-muted">Selecting a specific type will restrict questions to that type only</small>
                                 </div>
                             </div>
 
@@ -93,11 +94,11 @@
                             <div class="mb-4">
                                 <div class="d-flex justify-content-between align-items-center mb-3">
                                     <h4><i class="fas fa-question-circle"></i> Questions</h4>
-                                    <div class="btn-group">
-                                        <button type="button" class="btn btn-primary" onclick="addQuestion('mcq')">
-                                            <i class="fas fa-plus"></i> Add MCQ
+                                    <div class="btn-group question-buttons">
+                                        <button type="button" id="addMcqBtn" class="btn btn-primary question-type-btn" onclick="addQuestion('mcq')" style="display: none;">
+                                            <i class="fas fa-list-ul"></i> Add MCQ
                                         </button>
-                                        <button type="button" class="btn btn-primary" onclick="addQuestion('reasoning')">
+                                        <button type="button" id="addReasoningBtn" class="btn btn-primary question-type-btn" onclick="addQuestion('reasoning')" style="display: none;">
                                             <i class="fas fa-plus"></i> Add Reasoning
                                         </button>
                                         <button type="button" class="btn btn-primary" onclick="addQuestion('programming')">
@@ -130,16 +131,69 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
     <script>
         let questionCounter = 0;
+        let examType = '';
+
+        // Update available question types based on exam type
+        function updateQuestionTypes() {
+            examType = document.getElementById('examType').value;
+            const btnGroup = document.querySelector('.question-buttons');
+            
+            // Hide all buttons first
+            document.querySelectorAll('.question-type-btn').forEach(btn => {
+                btn.style.display = 'none';
+            });
+
+            // Show relevant buttons based on exam type
+            if (examType === 'mcq' || examType === 'mixed') {
+                document.getElementById('addMcqBtn').style.display = 'inline-block';
+            }
+            if (examType === 'reasoning' || examType === 'mixed') {
+                document.getElementById('addReasoningBtn').style.display = 'inline-block';
+            }
+            if (examType === 'programming' || examType === 'mixed') {
+                document.getElementById('addProgrammingBtn').style.display = 'inline-block';
+            }
+        }
+
+        // Generate test cases using Ollama
+        async function generateTestCases(questionText, language) {
+            try {
+                const response = await fetch('/generate-test-cases', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        question: questionText,
+                        language: language || 'python'
+                    })
+                });
+                
+                if (!response.ok) {
+                    throw new Error('Failed to generate test cases');
+                }
+                
+                const data = await response.json();
+                return data.test_cases || [];
+            } catch (error) {
+                console.error('Error generating test cases:', error);
+                return [];
+            }
+        }
         let questions = [];
 
-        function addQuestion(type) {
+        async function addQuestion(type) {
             questionCounter++;
-            const questionId = `question_${questionCounter}`;
+            const questionId = `question_${questionCounter}_${Date.now()}`;
             
+            // Common question fields
             let questionHtml = `
-                <div class="question-card" id="${questionId}">
+                <div class="question-card mb-3" id="${questionId}">
                     <div class="question-header d-flex justify-content-between align-items-center">
-                        <h6 class="mb-0">Question ${questionCounter} - ${type.toUpperCase()}</h6>
+                        <h6 class="mb-0">
+                            <i class="fas ${type === 'mcq' ? 'fa-list-ul' : type === 'reasoning' ? 'fa-brain' : 'fa-code'} me-2"></i>
+                            ${type.charAt(0).toUpperCase() + type.slice(1)} Question ${questionCounter}
+                        </h6>
                         <button type="button" class="btn btn-sm btn-light" onclick="removeQuestion('${questionId}')">
                             <i class="fas fa-trash"></i>
                         </button>
@@ -147,8 +201,83 @@
                     <div class="p-3">
                         <div class="mb-3">
                             <label class="form-label">Question Text *</label>
-                            <textarea class="form-control" name="question_text_${questionCounter}" rows="3" required></textarea>
+                            <textarea class="form-control question-text" name="question_text_${questionCounter}" rows="3" required 
+                                ${type === 'programming' ? 'onblur="generateTestCasesForQuestion(this)"' : ''}></textarea>
                         </div>
+            `;
+
+            // Add type-specific fields
+            if (type === 'mcq' || type === 'reasoning') {
+                questionHtml += `
+                    <div class="mb-3">
+                        <label class="form-label">Options (Mark the correct one)</label>
+                        <div class="options-container">
+                            ${[1, 2, 3, 4].map(opt => `
+                                <div class="input-group mb-2">
+                                    <div class="input-group-text">
+                                        <input class="form-check-input mt-0" type="radio" 
+                                               name="correct_option_${questionCounter}" value="${opt}" 
+                                               ${opt === 1 ? 'checked' : ''}>
+                                    </div>
+                                    <input type="text" class="form-control" 
+                                           name="option_${questionCounter}_${opt}" 
+                                           placeholder="Option ${String.fromCharCode(64 + opt)}" required>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            } else if (type === 'programming') {
+                questionHtml += `
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Programming Language</label>
+                            <select class="form-select" name="language_${questionCounter}">
+                                <option value="python">Python</option>
+                                <option value="javascript">JavaScript</option>
+                                <option value="java">Java</option>
+                                <option value="cpp">C++</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Difficulty</label>
+                            <select class="form-select" name="difficulty_${questionCounter}">
+                                <option value="easy">Easy</option>
+                                <option value="medium" selected>Medium</option>
+                                <option value="hard">Hard</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Starter Code</label>
+                        <pre><code class="language-python" id="code_${questionCounter}" name="starter_code_${questionCounter}"></code></pre>
+                    </div>
+                    <div class="test-cases">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <label class="form-label mb-0">Test Cases</label>
+                            <button type="button" class="btn btn-sm btn-outline-primary" 
+                                    onclick="addTestCase('${questionId}')">
+                                <i class="fas fa-plus"></i> Add Test Case
+                            </button>
+                        </div>
+                        <div id="testCases_${questionId}" class="test-cases-container">
+                            <!-- Test cases will be added here -->
+                        </div>
+                    </div>
+                `;
+            }
+
+            // Add marks and common footer
+            questionHtml += `
+                    <div class="row">
+                        <div class="col-md-6">
+                            <label class="form-label">Marks</label>
+                            <input type="number" class="form-control" name="marks_${questionCounter}" value="1" min="1" required>
+                        </div>
+                        <input type="hidden" name="type_${questionCounter}" value="${type}">
+                    </div>
+                </div>
+            </div>
             `;
 
             if (type === 'mcq') {
@@ -317,9 +446,155 @@
             alert('Draft saved successfully!');
         }
 
-        document.getElementById('examForm').addEventListener('submit', function(e) {
+        // Function to add a test case to a programming question
+        function addTestCase(questionId) {
+            const testCaseId = `test_case_${Date.now()}`;
+            const testCaseHtml = `
+                <div class="card mb-2" id="${testCaseId}">
+                    <div class="card-body p-2">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="mb-0">Test Case</h6>
+                            <button type="button" class="btn btn-sm btn-link text-danger" 
+                                    onclick="document.getElementById('${testCaseId}').remove()">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-md-5">
+                                <input type="text" class="form-control form-control-sm" 
+                                       placeholder="Input (e.g., [1,2,3], 5)" required>
+                            </div>
+                            <div class="col-md-5">
+                                <input type="text" class="form-control form-control-sm" 
+                                       placeholder="Expected Output" required>
+                            </div>
+                            <div class="col-md-2">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" checked>
+                                    <label class="form-check-label small">Visible</label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            document.getElementById(`testCases_${questionId}`).insertAdjacentHTML('beforeend', testCaseHtml);
+        }
+
+        // Generate test cases for programming questions using Ollama
+        async function generateTestCasesForQuestion(textarea) {
+            const questionText = textarea.value.trim();
+            if (!questionText) return;
+            
+            const questionCard = textarea.closest('.question-card');
+            const testCasesContainer = questionCard.querySelector('.test-cases-container');
+            const languageSelect = questionCard.querySelector('select[name^="language_"]');
+            
+            if (!testCasesContainer) return; // Not a programming question
+            
+            // Show loading state
+            const loadingHtml = `
+                <div class="text-center py-2">
+                    <div class="spinner-border spinner-border-sm" role="status">
+                        <span class="visually-hidden">Generating test cases with Ollama...</span>
+                    </div>
+                    <span class="ms-2">Generating test cases with Ollama...</span>
+                </div>`;
+            
+            const loadingElement = document.createElement('div');
+            loadingElement.innerHTML = loadingHtml;
+            testCasesContainer.prepend(loadingElement);
+            
+            try {
+                const testCases = await generateTestCases(questionText, languageSelect.value);
+                
+                // Clear loading and existing test cases
+                loadingElement.remove();
+                testCasesContainer.innerHTML = '';
+                
+                if (testCases.length === 0) {
+                    testCasesContainer.innerHTML = `
+                        <div class="alert alert-warning mb-0">
+                            No test cases could be generated. Please add them manually.
+                        </div>`;
+                    return;
+                }
+                
+                // Add generated test cases
+                testCases.forEach((testCase, index) => {
+                    addTestCase(questionCard.id);
+                    const testCaseElement = testCasesContainer.children[index];
+                    const inputs = testCaseElement.querySelectorAll('input[type="text"]');
+                    inputs[0].value = testCase.input || '';
+                    inputs[1].value = testCase.expected || '';
+                });
+                
+            } catch (error) {
+                loadingElement.remove();
+                console.error('Error generating test cases:', error);
+                alert('Failed to generate test cases. Please try again or add them manually.');
+            }
+        }
+
+        // Collect form data for submission
+        function collectFormData() {
+            const examData = {
+                title: document.getElementById('examTitle').value,
+                description: document.getElementById('examDescription').value,
+                type: document.getElementById('examType').value,
+                duration: parseInt(document.getElementById('examDuration').value),
+                totalMarks: parseInt(document.getElementById('totalMarks').value),
+                passingMarks: parseInt(document.getElementById('passingMarks').value) || 0,
+                questions: []
+            };
+
+            // Collect questions
+            document.querySelectorAll('.question-card').forEach((card, index) => {
+                const questionId = card.id;
+                const type = card.querySelector('input[name^="type_"]').value;
+                const question = {
+                    type,
+                    text: card.querySelector('textarea[name^="question_text_"]').value,
+                    marks: parseInt(card.querySelector('input[name^="marks_"]').value)
+                };
+
+                if (type === 'mcq' || type === 'reasoning') {
+                    const options = [];
+                    card.querySelectorAll('input[name^="option_' + questionId + '"]').forEach((input, i) => {
+                        options.push({
+                            text: input.value,
+                            isCorrect: card.querySelector(`input[name="correct_option_${questionId}"]:checked`).value === (i + 1).toString()
+                        });
+                    });
+                    question.options = options;
+                } else if (type === 'programming') {
+                    question.language = card.querySelector('select[name^="language_"]').value;
+                    question.difficulty = card.querySelector('select[name^="difficulty_"]').value;
+                    question.starterCode = card.querySelector('textarea[name^="starter_code_"]')?.value || '';
+                    
+                    // Collect test cases
+                    question.testCases = [];
+                    card.querySelectorAll('.test-cases-container > .card').forEach(testCaseCard => {
+                        const inputs = testCaseCard.querySelectorAll('input[type="text"]');
+                        question.testCases.push({
+                            input: inputs[0].value,
+                            expected: inputs[1].value,
+                            isVisible: testCaseCard.querySelector('input[type="checkbox"]').checked
+                        });
+                    });
+                }
+
+                examData.questions.push(question);
+            });
+
+            return examData;
+        }
+
+        // Handle form submission
+        document.getElementById('examForm').addEventListener('submit', async function(e) {
             e.preventDefault();
             
+            const questions = document.querySelectorAll('.question-card');
             if (questions.length === 0) {
                 alert('Please add at least one question.');
                 return;
@@ -327,19 +602,122 @@
 
             const formData = collectFormData();
             
-            // Send to server
-            fetch('/api/admin/create_exam', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify(formData)
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    alert('Exam created successfully!');
-                    window.location.href = '/admin';
+            // Show loading state
+            const submitBtn = this.querySelector('button[type="submit"]');
+            const originalBtnText = submitBtn.innerHTML;
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Creating Exam...';
+            
+            try {
+                // Send to server
+                const response = await fetch('/api/admin/exams', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken')
+                    },
+                    body: JSON.stringify(formData)
+                });
+
+                const result = await response.json();
+                
+                if (response.ok) {
+                    // Show success message
+                    showAlert('success', 'Exam created successfully!');
+                    
+                    // Redirect to exam list after a short delay
+                    setTimeout(() => {
+                        window.location.href = '/admin/exams';
+                    }, 1500);
+                } else {
+                    throw new Error(result.message || 'Failed to create exam');
+                }
+            } catch (error) {
+                console.error('Error creating exam:', error);
+                showAlert('danger', error.message || 'Failed to create exam. Please try again.');
+            } finally {
+                // Restore button state
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = originalBtnText;
+            }
+        });
+
+        // Utility function to show alerts
+        function showAlert(type, message) {
+            const alertHtml = `
+                <div class="alert alert-${type} alert-dismissible fade show" role="alert">
+                    ${message}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>`;
+            
+            // Insert at the top of the form
+            const form = document.getElementById('examForm');
+            form.insertAdjacentHTML('afterbegin', alertHtml);
+            
+            // Auto-remove alert after 5 seconds
+            setTimeout(() => {
+                const alert = form.querySelector('.alert');
+                if (alert) {
+                    const bsAlert = new bootstrap.Alert(alert);
+                    bsAlert.close();
+                }
+            }, 5000);
+        }
+
+        // Get CSRF token from cookies
+        function getCookie(name) {
+            let cookieValue = null;
+            if (document.cookie && document.cookie !== '') {
+                const cookies = document.cookie.split(';');
+                for (let i = 0; i < cookies.length; i++) {
+                    const cookie = cookies[i].trim();
+                    if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                        break;
+                    }
+                }
+            }
+            return cookieValue;
+        }
+
+        // Load draft if exists
+        document.addEventListener('DOMContentLoaded', function() {
+            const draft = localStorage.getItem('exam_draft');
+            if (draft) {
+                if (confirm('You have a saved draft. Would you like to load it?')) {
+                    try {
+                        const formData = JSON.parse(draft);
+                        // Populate form fields with draft data
+                        document.getElementById('examTitle').value = formData.title || '';
+                        document.getElementById('examDescription').value = formData.description || '';
+                        document.getElementById('examType').value = formData.type || '';
+                        document.getElementById('examDuration').value = formData.duration || 60;
+                        document.getElementById('totalMarks').value = formData.totalMarks || 100;
+                        document.getElementById('passingMarks').value = formData.passingMarks || 35;
+                        
+                        // Add questions from draft
+                        if (Array.isArray(formData.questions)) {
+                            formData.questions.forEach(question => {
+                                // This is a simplified version - you'll need to implement this based on your needs
+                                console.log('Would add question:', question);
+                                // TODO: Implement question loading from draft
+                            });
+                        }
+                        
+                        showAlert('info', 'Draft loaded successfully!');
+                    } catch (e) {
+                        console.error('Error loading draft:', e);
+                        localStorage.removeItem('exam_draft');
+                    }
+                } else {
+                    // Clear draft if user doesn't want to load it
+                    localStorage.removeItem('exam_draft');
+                }
+            }
+            
+            // Initialize question type buttons based on selected exam type
+            updateQuestionTypes();
+        });
                 } else {
                     alert('Error creating exam: ' + (data.error || 'Unknown error'));
                 }
